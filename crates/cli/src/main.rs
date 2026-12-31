@@ -1,0 +1,85 @@
+mod mcp;
+mod render;
+
+use std::path::PathBuf;
+use std::process::ExitCode;
+use tl_memory::Index;
+
+const USAGE: &str = "tls - TL Studio project memory
+
+usage: tls [--root DIR] <command>
+  index                   update the index
+  find <name>             find symbols
+  outline <file>          list the symbols of a file
+  callers <name> [depth]  what calls a function
+  mcp                     serve these as MCP tools over stdio";
+
+fn main() -> ExitCode {
+    match run(std::env::args().skip(1).collect()) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(message) => {
+            eprintln!("{message}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run(mut args: Vec<String>) -> Result<(), String> {
+    let mut root = PathBuf::from(".");
+    if args.first().is_some_and(|a| a == "--root") {
+        if args.len() < 2 {
+            return Err(USAGE.into());
+        }
+        root = PathBuf::from(args.remove(1));
+        args.remove(0);
+    }
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let fail = |e: tl_memory::Error| e.to_string();
+    let open = || Index::open(&root).map_err(fail);
+    let fresh = || -> Result<Index, String> {
+        let mut index = open()?;
+        index.refresh().map_err(fail)?;
+        Ok(index)
+    };
+
+    match args.as_slice() {
+        ["index"] => {
+            let r = open()?.refresh().map_err(fail)?;
+            println!(
+                "{} files, {} updated, {} removed, {} skipped",
+                r.files, r.updated, r.removed, r.skipped
+            );
+        }
+        ["find", query] => print!(
+            "{}",
+            render::symbols(
+                &fresh()?.find(query, 30).map_err(fail)?,
+                "No symbol matches.\n"
+            )
+        ),
+        ["outline", path] => print!(
+            "{}",
+            render::symbols(&fresh()?.outline(path).map_err(fail)?, "No symbols.\n")
+        ),
+        ["callers", name, rest @ ..] => {
+            let depth = match rest {
+                [] => 1,
+                [d] => d.parse::<usize>().map_err(|_| USAGE)?.clamp(1, 5),
+                _ => return Err(USAGE.into()),
+            };
+            let result = fresh()?.callers(name, depth, 100).map_err(fail)?;
+            print!("{}", render::callers(name, &result));
+        }
+        ["mcp"] => {
+            let mut index = open()?;
+            mcp::serve(
+                &mut index,
+                std::io::stdin().lock(),
+                std::io::stdout().lock(),
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        _ => return Err(USAGE.into()),
+    }
+    Ok(())
+}
