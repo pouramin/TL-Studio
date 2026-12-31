@@ -21,7 +21,7 @@ use std::time::UNIX_EPOCH;
 
 pub use lang::Lang;
 
-const SCHEMA_VERSION: i32 = 2;
+const SCHEMA_VERSION: i32 = 3;
 const MAX_FILE_BYTES: u64 = 1024 * 1024;
 const STATE_DIR: &str = ".tlstudio";
 

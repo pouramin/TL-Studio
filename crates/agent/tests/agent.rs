@@ -183,7 +183,15 @@ async fn openai_compatible_runs_tools_and_reports_back() {
     let messages = seen[1]["messages"].as_array().unwrap();
     assert_eq!(messages.len(), 5);
     assert_eq!(messages[2]["tool_calls"][1]["function"]["arguments"], "{}");
-    assert_eq!(messages[3]["content"], "Changed 3 lines in 2 files.");
+    let changed = messages[3]["content"].as_str().unwrap();
+    assert!(
+        changed.starts_with("Changed 3 lines in 2 files:\n"),
+        "{changed}"
+    );
+    assert!(
+        changed.contains("b.py:2: print(greet(\"b\", False))"),
+        "{changed}"
+    );
     assert!(
         messages[4]["content"]
             .as_str()

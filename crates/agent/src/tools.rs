@@ -416,11 +416,21 @@ impl Toolbox {
         for (path, lines) in &files {
             fs::write(path, lines.concat()).map_err(|e| format!("{}: {e}", self.relative(path)))?;
         }
-        Ok(format!(
-            "Changed {} lines in {} files.",
+        // The new lines are shown, so there is no need to read them again.
+        let mut out = format!(
+            "Changed {} lines in {} files:\n",
             a.edits.len(),
             files.len()
-        ))
+        );
+        let mut shown = std::collections::BTreeSet::new();
+        for edit in &a.edits {
+            let lines = &files[&self.resolve(&edit.path)?];
+            if shown.len() < MAX_HITS && shown.insert((&edit.path, edit.line)) {
+                let line = clip(lines[edit.line - 1].trim());
+                let _ = writeln!(out, "{}:{}: {line}", edit.path, edit.line);
+            }
+        }
+        Ok(out)
     }
 
     fn edit_file(&self, a: FileEdit) -> Result<String, String> {

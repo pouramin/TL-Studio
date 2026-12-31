@@ -85,3 +85,34 @@ Tool calls, edit: {'mcp__tl-memory__callers': 10, 'mcp__tl-memory__find_symbol':
 Limits: this is the kind of change `edit_lines` was built for (the same small edit at many call sites),
 with mostly unique names, in Go, with one model and two runs per cell. Nothing here shows a saving for
 other work, such as writing new features. Run through Claude Code over MCP, not through our own agent.
+
+# Phase 1 exit check: our own agent, real model (first run, incomplete)
+
+`eval/run_agent.py`, the ten pilot tasks, `nvidia/nemotron-3-ultra-550b-a55b:free` through OpenRouter,
+one run each, no shell. Raw numbers: `eval/agent-results.json`.
+
+| task | result | turns | tokens |
+| --- | --- | --- | --- |
+| click-make-context | correct | 2 | 3,320 |
+| click-help-record | correct | 2 | 3,201 |
+| tl-commit-snapshot | correct | 2 | 3,547 |
+| hono-merge-path | **wrong** | 4 | 13,823 |
+| tl-process-chain | correct | 10 | 34,978 |
+| caddy-join-address | correct | 12 | 55,671 |
+| caddy-path-join | correct | 18 | 187,275 |
+| caddy-clean-path | not run | | |
+| tl-resolve-entry | not run | | |
+| tl-same-path | not run | | |
+
+The last three hit the free tier's limit of 50 requests a day. **The exit criterion is not met yet.**
+
+These tokens cannot be compared with the pilots: the model is different, and our system prompt and
+tool list are far smaller than Claude Code's.
+
+Problems the run showed, fixed after it and not yet re-measured:
+
+- The wrong answer came from the memory: a named function expression was not indexed, so the call was
+  attributed to the function around it.
+- The model tried `run_command`, which was not offered, because the system prompt still mentioned it.
+- `edit_lines` did not show the changed lines, so the model read files again to check them.
+- A daily rate limit was retried and reported as a wall of JSON.

@@ -146,3 +146,11 @@ fn a_call_in_a_chain_reports_the_line_holding_its_name() {
     let calls = project.index().callers("target", 1, 5).unwrap().calls;
     assert_eq!((calls[0].line, calls[0].text.as_str()), (3, ".target(1);"));
 }
+
+#[test]
+fn a_named_function_expression_is_the_caller() {
+    let source = "export const make = () =>\n  wrap(function inner() {\n    target()\n  })\n";
+    let project = Project::new(&[("a.ts", source)]);
+    let calls = project.index().callers("target", 1, 5).unwrap().calls;
+    assert_eq!(calls[0].caller.as_deref(), Some("inner"));
+}

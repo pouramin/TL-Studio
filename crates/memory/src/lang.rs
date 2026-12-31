@@ -51,7 +51,11 @@ impl Lang {
             (Self::Go, "type_spec") => "type",
             (
                 Self::TypeScript | Self::Tsx | Self::JavaScript,
-                "function_declaration" | "generator_function_declaration",
+                // The last two only when named: `run(function retry() {})`.
+                "function_declaration"
+                | "generator_function_declaration"
+                | "function_expression"
+                | "generator_function",
             ) => "function",
             (Self::TypeScript | Self::Tsx | Self::JavaScript, "class_declaration") => "class",
             (Self::TypeScript | Self::Tsx | Self::JavaScript, "method_definition") => "method",

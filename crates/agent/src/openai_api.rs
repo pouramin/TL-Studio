@@ -88,15 +88,10 @@ impl OpenAiCompatible {
                 return Ok(response);
             }
             let busy = status.as_u16() == 429 || status.is_server_error();
-            if !busy || attempt == ATTEMPTS {
-                let detail: String = response
-                    .text()
-                    .await
-                    .unwrap_or_default()
-                    .chars()
-                    .take(500)
-                    .collect();
-                return Err(format!("{} answered {status}: {detail}", self.url));
+            let body = response.text().await.unwrap_or_default();
+            // A daily limit will not pass in a few seconds.
+            if !busy || attempt == ATTEMPTS || body.contains("per-day") {
+                return Err(format!("{} answered {status}: {}", self.url, reason(&body)));
             }
             tokio::time::sleep(Duration::from_secs(1 << attempt)).await;
             attempt += 1;
@@ -121,6 +116,13 @@ impl OpenAiCompatible {
             }
         }
     }
+}
+
+/// The server's own explanation, without the rest of its error object.
+fn reason(body: &str) -> String {
+    let parsed: Value = serde_json::from_str(body).unwrap_or_default();
+    let message = parsed["error"]["message"].as_str().unwrap_or(body);
+    message.chars().take(500).collect()
 }
 
 /// The pieces of one streamed reply.
