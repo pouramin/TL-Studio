@@ -1,9 +1,8 @@
 //! A minimal Model Context Protocol server over stdio (one JSON object a line).
 
-use crate::render;
 use serde_json::{Value, json};
 use std::io::{self, BufRead, Write};
-use tl_memory::Index;
+use tl_memory::{Index, render};
 
 const PROTOCOL_VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const DEFAULT_LIMIT: u64 = 30;

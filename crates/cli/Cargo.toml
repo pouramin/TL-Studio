@@ -6,7 +6,9 @@ version.workspace = true
 
 [dependencies]
 serde_json = "1.0.158"
+tl-agent = { path = "../agent" }
 tl-memory = { version = "0.0.1", path = "../memory" }
+tokio = { version = "1", features = ["rt"] }
 
 [[bin]]
 name = "tls"

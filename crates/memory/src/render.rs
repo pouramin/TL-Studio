@@ -1,7 +1,7 @@
 //! Compact text output. Every character here costs the model tokens.
 
+use crate::{Callers, Symbol};
 use std::fmt::Write;
-use tl_memory::{Callers, Symbol};
 
 pub fn symbols(list: &[Symbol], empty: &str) -> String {
     if list.is_empty() {

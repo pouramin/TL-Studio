@@ -1,0 +1,326 @@
+//! The loop and the tools against a local server that answers like each provider.
+
+use serde_json::{Value, json};
+use std::fs;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use tl_agent::anthropic_api::Claude;
+use tl_agent::openai_api::OpenAiCompatible;
+use tl_agent::tools::{Toolbox, specs};
+use tl_agent::{End, Limits, ToolCall, ToolOutput, run};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpListener;
+
+struct Project(PathBuf);
+
+impl Project {
+    fn new(name: &str, files: &[(&str, &str)]) -> Self {
+        let root = std::env::temp_dir().join(format!("tl-agent-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        for (path, content) in files {
+            let full = root.join(path);
+            fs::create_dir_all(full.parent().unwrap()).unwrap();
+            fs::write(full, content).unwrap();
+        }
+        fs::create_dir_all(&root).unwrap();
+        Self(root)
+    }
+
+    fn tools(&self) -> Toolbox {
+        Toolbox::open(&self.0, Box::new(|_| false)).unwrap()
+    }
+
+    fn read(&self, path: &str) -> String {
+        fs::read_to_string(self.0.join(path)).unwrap()
+    }
+}
+
+impl Drop for Project {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+async fn call(tools: &mut Toolbox, name: &str, input: Value) -> ToolOutput {
+    tools
+        .run(&ToolCall {
+            id: "1".into(),
+            name: name.into(),
+            input: Ok(input),
+        })
+        .await
+}
+
+/// Answers each request with the next reply and keeps what was asked.
+async fn serve(
+    content_type: &'static str,
+    replies: Vec<String>,
+) -> (String, Arc<Mutex<Vec<Value>>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let log = seen.clone();
+    tokio::spawn(async move {
+        for reply in replies {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut request = Vec::new();
+            let body = loop {
+                let mut chunk = [0; 4096];
+                let n = socket.read(&mut chunk).await.unwrap();
+                assert!(n > 0, "the request ended early");
+                request.extend_from_slice(&chunk[..n]);
+                let text = String::from_utf8_lossy(&request);
+                let Some((head, body)) = text.split_once("\r\n\r\n") else {
+                    continue;
+                };
+                let length: usize = head
+                    .lines()
+                    .find_map(|l| {
+                        l.to_ascii_lowercase()
+                            .strip_prefix("content-length: ")?
+                            .parse()
+                            .ok()
+                    })
+                    .unwrap();
+                if body.len() >= length {
+                    break serde_json::from_str(body).unwrap();
+                }
+            };
+            log.lock().unwrap().push(body);
+            let response = format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: {content_type}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{reply}",
+                reply.len()
+            );
+            socket.write_all(response.as_bytes()).await.unwrap();
+        }
+    });
+    (url, seen)
+}
+
+const SOURCE: [(&str, &str); 2] = [
+    (
+        "a.py",
+        "def greet(name):\n    return name\n\ngreet(\"a\")\n",
+    ),
+    ("b.py", "from a import greet\r\nprint(greet(\"b\"))\r\n"),
+];
+
+fn edits() -> Value {
+    json!({"edits": [
+        {"path": "a.py", "line": 1, "old": "(name)", "new": "(name, loud)"},
+        {"path": "a.py", "line": 4, "old": "\"a\")", "new": "\"a\", False)"},
+        {"path": "b.py", "line": 2, "old": "\"b\")", "new": "\"b\", False)"},
+    ]})
+}
+
+fn assert_edited(project: &Project) {
+    assert_eq!(
+        project.read("a.py"),
+        "def greet(name, loud):\n    return name\n\ngreet(\"a\", False)\n"
+    );
+    assert_eq!(
+        project.read("b.py"),
+        "from a import greet\r\nprint(greet(\"b\", False))\r\n"
+    );
+}
+
+#[tokio::test]
+async fn openai_compatible_runs_tools_and_reports_back() {
+    let project = Project::new("openai", &SOURCE);
+    let usage = json!({"prompt_tokens": 10, "completion_tokens": 5,
+                       "prompt_tokens_details": {"cached_tokens": 4}});
+    let first = json!({"usage": usage, "choices": [{"finish_reason": "tool_calls", "message": {
+    "role": "assistant", "content": null, "tool_calls": [
+        {"id": "c1", "type": "function", "function": {"name": "edit_lines", "arguments": edits().to_string()}},
+        {"id": "c2", "type": "function", "function": {"name": "callers", "arguments": "{oops"}},
+    ]}}]});
+    let last = json!({"usage": usage, "choices": [{"finish_reason": "stop",
+        "message": {"role": "assistant", "content": "Done."}}]});
+    let (url, seen) = serve(
+        "application/json",
+        vec![first.to_string(), last.to_string()],
+    )
+    .await;
+
+    let mut chat = OpenAiCompatible::new("m", "system", &specs(), "task", &url, None).unwrap();
+    let outcome = run(&mut chat, &mut project.tools(), Limits::default(), |_| {})
+        .await
+        .unwrap();
+
+    assert_eq!((outcome.end, outcome.turns), (End::Done, 2));
+    assert_eq!(outcome.usage.total(), 30);
+    assert_edited(&project);
+    let seen = seen.lock().unwrap();
+    let messages = seen[1]["messages"].as_array().unwrap();
+    assert_eq!(messages.len(), 5);
+    assert_eq!(messages[3]["content"], "Changed 3 lines in 2 files.");
+    assert!(
+        messages[4]["content"]
+            .as_str()
+            .unwrap()
+            .contains("not valid JSON")
+    );
+}
+
+/// A reply as the Messages API streams it.
+fn events(blocks: &[Value], stop_reason: &str) -> String {
+    let mut all = vec![
+        json!({"type": "message_start", "message": {"id": "msg", "type": "message",
+        "role": "assistant", "model": "claude-opus-5-6", "content": [], "stop_reason": null,
+        "stop_sequence": null, "usage": {"input_tokens": 7, "output_tokens": 1}}}),
+    ];
+    for (index, block) in blocks.iter().enumerate() {
+        let (start, delta) = match block["type"].as_str().unwrap() {
+            "text" => (
+                json!({"type": "text", "text": ""}),
+                json!({"type": "text_delta", "text": block["text"]}),
+            ),
+            _ => (
+                json!({"type": "tool_use", "id": block["id"], "name": block["name"], "input": {}}),
+                json!({"type": "input_json_delta", "partial_json": block["input"].to_string()}),
+            ),
+        };
+        all.push(json!({"type": "content_block_start", "index": index, "content_block": start}));
+        all.push(json!({"type": "content_block_delta", "index": index, "delta": delta}));
+        all.push(json!({"type": "content_block_stop", "index": index}));
+    }
+    all.push(json!({"type": "message_delta", "delta": {"stop_reason": stop_reason, "stop_sequence": null},
+        "usage": {"output_tokens": 3}}));
+    all.push(json!({"type": "message_stop"}));
+    all.iter()
+        .map(|e| format!("event: {}\ndata: {e}\n\n", e["type"].as_str().unwrap()))
+        .collect()
+}
+
+#[tokio::test]
+async fn claude_runs_tools_and_sends_the_whole_history() {
+    let project = Project::new("claude", &SOURCE);
+    let first = events(
+        &[json!({"type": "tool_use", "id": "t1", "name": "edit_lines", "input": edits()})],
+        "tool_use",
+    );
+    let last = events(&[json!({"type": "text", "text": "Done."})], "end_turn");
+    let (url, seen) = serve("text/event-stream", vec![first, last]).await;
+
+    let mut chat = Claude::new(
+        "claude-opus-5-6",
+        "medium",
+        "system",
+        &specs(),
+        "task",
+        Some(&url),
+        Some("test-key"),
+    )
+    .unwrap();
+    let outcome = run(&mut chat, &mut project.tools(), Limits::default(), |_| {})
+        .await
+        .unwrap();
+
+    assert_eq!((outcome.end, outcome.turns), (End::Done, 2));
+    assert_edited(&project);
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen[0]["fallbacks"], "default");
+    assert_eq!(seen[0]["output_config"]["effort"], "medium");
+    let messages = seen[1]["messages"].as_array().unwrap();
+    assert_eq!(messages.len(), 3);
+    assert_eq!(messages[1]["content"][0]["type"], "tool_use");
+    assert_eq!(messages[2]["content"][0]["tool_use_id"], "t1");
+}
+
+#[tokio::test]
+async fn a_cut_off_reply_runs_nothing() {
+    let project = Project::new("cut", &SOURCE);
+    let reply = json!({"usage": {}, "choices": [{"finish_reason": "length", "message": {
+        "role": "assistant", "content": "", "tool_calls": [
+            {"id": "c1", "type": "function", "function": {"name": "write_file",
+             "arguments": "{\"path\":\"a.py\",\"content\":\"\"}"}}]}}]});
+    let (url, _) = serve("application/json", vec![reply.to_string()]).await;
+    let mut chat = OpenAiCompatible::new("m", "s", &specs(), "t", &url, None).unwrap();
+    let outcome = run(&mut chat, &mut project.tools(), Limits::default(), |_| {})
+        .await
+        .unwrap();
+    assert!(matches!(outcome.end, End::Stopped(_)));
+    assert_eq!(project.read("a.py"), SOURCE[0].1);
+}
+
+#[tokio::test]
+async fn edits_apply_all_or_not_at_all() {
+    let project = Project::new("atomic", &SOURCE);
+    let mut tools = project.tools();
+    let result = call(
+        &mut tools,
+        "edit_lines",
+        json!({"edits": [
+            {"path": "a.py", "line": 1, "old": "name", "new": "who"},
+            {"path": "b.py", "line": 2, "old": "absent", "new": "x"},
+        ]}),
+    )
+    .await;
+    assert!(result.is_error);
+    assert!(
+        result.content.contains("b.py:2: `old` occurs 0 times"),
+        "{}",
+        result.content
+    );
+    assert_eq!(project.read("a.py"), SOURCE[0].1);
+}
+
+#[tokio::test]
+async fn files_outside_the_project_and_secrets_are_refused() {
+    let project = Project::new("paths", &[("a.py", "x = 1\n"), (".env", "KEY=1\n")]);
+    let mut tools = project.tools();
+    for path in [
+        "../outside.txt",
+        "/etc/hostname",
+        ".env",
+        ".git/config",
+        ".tlstudio/index.db",
+    ] {
+        for name in ["read_file", "write_file"] {
+            let input = match name {
+                "read_file" => json!({"path": path}),
+                _ => json!({"path": path, "content": "x"}),
+            };
+            assert!(
+                call(&mut tools, name, input).await.is_error,
+                "{name} {path}"
+            );
+        }
+    }
+    let found = call(&mut tools, "search", json!({"pattern": "="})).await;
+    assert_eq!(found.content, "a.py:1: x = 1\n");
+    let listed = call(&mut tools, "list_files", json!({})).await;
+    assert_eq!(listed.content, "a.py");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn links_are_not_followed() {
+    let project = Project::new("links", &[("a.py", "")]);
+    std::os::unix::fs::symlink("/etc", project.0.join("out")).unwrap();
+    let mut tools = project.tools();
+    assert!(
+        call(&mut tools, "read_file", json!({"path": "out/hostname"}))
+            .await
+            .is_error
+    );
+}
+
+#[tokio::test]
+async fn commands_need_permission() {
+    let project = Project::new("commands", &[]);
+    let refused = call(
+        &mut project.tools(),
+        "run_command",
+        json!({"command": "echo hi"}),
+    )
+    .await;
+    assert!(refused.is_error);
+    let mut allowed = Toolbox::open(&project.0, Box::new(|_| true)).unwrap();
+    let ran = call(&mut allowed, "run_command", json!({"command": "echo hi"})).await;
+    assert!(
+        !ran.is_error && ran.content.contains("hi"),
+        "{}",
+        ran.content
+    );
+}

@@ -1,0 +1,554 @@
+//! What the model can do in a project. Every path is kept inside the project,
+//! and commands run only when the person allows them.
+
+use crate::{ToolCall, ToolOutput, ToolSpec};
+use ignore::WalkBuilder;
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+use std::fmt::Write;
+use std::fs;
+use std::path::{Component, Path, PathBuf};
+use std::process::Stdio;
+use std::time::Duration;
+use tl_memory::{Index, render};
+use tokio::io::{AsyncRead, AsyncReadExt};
+use tokio::process::Command;
+
+const MAX_READ_LINES: usize = 400;
+const MAX_LINE_CHARS: usize = 500;
+const MAX_FILE_BYTES: u64 = 1_000_000;
+const MAX_LIST: usize = 500;
+const MAX_HITS: usize = 100;
+const MAX_SYMBOLS: usize = 50;
+const MAX_DEPTH: usize = 5;
+const MAX_COMMAND_OUTPUT: usize = 20_000;
+const COMMAND_TIMEOUT: Duration = Duration::from_secs(300);
+
+/// Asked before a command runs.
+pub type Approve = Box<dyn FnMut(&str) -> bool>;
+
+pub struct Toolbox {
+    root: PathBuf,
+    index: Index,
+    approve: Approve,
+}
+
+pub fn specs() -> Vec<ToolSpec> {
+    fn spec(
+        name: &'static str,
+        description: &'static str,
+        props: Value,
+        required: &[&str],
+    ) -> ToolSpec {
+        ToolSpec {
+            name,
+            description,
+            schema: json!({"type": "object", "properties": props,
+                           "required": required, "additionalProperties": false}),
+        }
+    }
+    let text = json!({"type": "string"});
+    let number = json!({"type": "integer", "minimum": 1});
+    vec![
+        spec(
+            "find_symbol",
+            "Where functions and types are defined, by name or part of it.",
+            json!({"query": text}),
+            &["query"],
+        ),
+        spec(
+            "outline",
+            "The functions and types of one file, without reading it.",
+            json!({"path": text}),
+            &["path"],
+        ),
+        spec(
+            "callers",
+            "Every call site of a function, with its source line; use instead of text search. \
+             depth > 1 also follows callers of callers. Matched by name.",
+            json!({"name": text, "depth": number}),
+            &["name"],
+        ),
+        spec(
+            "search",
+            "Lines matching a regular expression, in the project or under a path.",
+            json!({"pattern": text, "path": text}),
+            &["pattern"],
+        ),
+        spec(
+            "list_files",
+            "Files of the project or of a folder.",
+            json!({"path": text}),
+            &[],
+        ),
+        spec(
+            "read_file",
+            "Numbered lines of a file. Read only the range you need.",
+            json!({"path": text, "start": number, "end": number}),
+            &["path"],
+        ),
+        spec(
+            "edit_lines",
+            "Change many lines in many files at once, without reading the files: take path, line \
+             and text from callers or search. In each line, `old` (which must occur exactly once \
+             there) becomes `new`. Nothing is changed unless every edit applies.",
+            json!({"edits": {"type": "array", "items": {"type": "object",
+                "properties": {"path": text, "line": number, "old": text, "new": text},
+                "required": ["path", "line", "old", "new"], "additionalProperties": false}}}),
+            &["edits"],
+        ),
+        spec(
+            "edit_file",
+            "Replace a block of text that occurs exactly once in a file.",
+            json!({"path": text, "old": text, "new": text}),
+            &["path", "old", "new"],
+        ),
+        spec(
+            "write_file",
+            "Create a file, or replace all of it.",
+            json!({"path": text, "content": text}),
+            &["path", "content"],
+        ),
+        spec(
+            "run_command",
+            "Run a shell command in the project, for example to build or test. \
+             The person may refuse.",
+            json!({"command": text}),
+            &["command"],
+        ),
+    ]
+}
+
+#[derive(Deserialize)]
+struct Query {
+    query: String,
+}
+#[derive(Deserialize)]
+struct PathArg {
+    path: String,
+}
+#[derive(Deserialize)]
+struct CallersArg {
+    name: String,
+    depth: Option<usize>,
+}
+#[derive(Deserialize)]
+struct SearchArg {
+    pattern: String,
+    path: Option<String>,
+}
+#[derive(Deserialize)]
+struct ListArg {
+    path: Option<String>,
+}
+#[derive(Deserialize)]
+struct ReadArg {
+    path: String,
+    start: Option<usize>,
+    end: Option<usize>,
+}
+#[derive(Deserialize)]
+struct LineEdits {
+    edits: Vec<LineEdit>,
+}
+#[derive(Deserialize)]
+struct LineEdit {
+    path: String,
+    line: usize,
+    old: String,
+    new: String,
+}
+#[derive(Deserialize)]
+struct FileEdit {
+    path: String,
+    old: String,
+    new: String,
+}
+#[derive(Deserialize)]
+struct FileContent {
+    path: String,
+    content: String,
+}
+#[derive(Deserialize)]
+struct CommandArg {
+    command: String,
+}
+
+fn arg<T: DeserializeOwned>(input: Value) -> Result<T, String> {
+    serde_json::from_value(input).map_err(|e| format!("Bad arguments: {e}"))
+}
+
+fn fail(error: impl std::fmt::Display) -> String {
+    error.to_string()
+}
+
+impl Toolbox {
+    pub fn open(root: &Path, approve: Approve) -> Result<Self, String> {
+        let root = fs::canonicalize(root).map_err(|e| format!("{}: {e}", root.display()))?;
+        let index = Index::open(&root).map_err(fail)?;
+        Ok(Self {
+            root,
+            index,
+            approve,
+        })
+    }
+
+    pub async fn run(&mut self, call: &ToolCall) -> ToolOutput {
+        let outcome = match call.input.clone() {
+            Ok(input) => self.dispatch(&call.name, input).await,
+            Err(why) => Err(why),
+        };
+        let is_error = outcome.is_err();
+        ToolOutput {
+            id: call.id.clone(),
+            content: outcome.unwrap_or_else(|e| e),
+            is_error,
+        }
+    }
+
+    async fn dispatch(&mut self, name: &str, input: Value) -> Result<String, String> {
+        match name {
+            "find_symbol" => {
+                let a: Query = arg(input)?;
+                self.index.refresh().map_err(fail)?;
+                let found = self.index.find(&a.query, MAX_SYMBOLS).map_err(fail)?;
+                Ok(render::symbols(&found, "No symbol matches."))
+            }
+            "outline" => {
+                let a: PathArg = arg(input)?;
+                self.index.refresh().map_err(fail)?;
+                let found = self.index.outline(&a.path).map_err(fail)?;
+                Ok(render::symbols(&found, "No symbols indexed for that path."))
+            }
+            "callers" => {
+                let a: CallersArg = arg(input)?;
+                self.index.refresh().map_err(fail)?;
+                let depth = a.depth.unwrap_or(1).clamp(1, MAX_DEPTH);
+                let found = self.index.callers(&a.name, depth, MAX_HITS).map_err(fail)?;
+                Ok(render::callers(&a.name, &found))
+            }
+            "search" => self.search(arg(input)?),
+            "list_files" => self.list(arg(input)?),
+            "read_file" => self.read(arg(input)?),
+            "edit_lines" => self.edit_lines(arg(input)?),
+            "edit_file" => self.edit_file(arg(input)?),
+            "write_file" => self.write_file(arg(input)?),
+            "run_command" => self.command(arg(input)?).await,
+            other => Err(format!("Unknown tool: {other}")),
+        }
+    }
+
+    /// The absolute path for a path the model gave, if it may be touched.
+    fn resolve(&self, path: &str) -> Result<PathBuf, String> {
+        let mut full = self.root.clone();
+        let relative = Path::new(path);
+        let relative = relative.strip_prefix(&self.root).unwrap_or(relative);
+        for part in relative.components() {
+            match part {
+                Component::CurDir => {}
+                Component::Normal(name) => full.push(name),
+                _ => return Err(format!("{path}: outside the project")),
+            }
+            // A link could lead anywhere, so none is followed.
+            if fs::symlink_metadata(&full).is_ok_and(|m| m.file_type().is_symlink()) {
+                return Err(format!("{path}: symbolic links are not followed"));
+            }
+        }
+        if off_limits(full.strip_prefix(&self.root).unwrap_or(&full)) {
+            return Err(format!("{path}: off limits (version control or secrets)"));
+        }
+        Ok(full)
+    }
+
+    fn relative(&self, full: &Path) -> String {
+        let path = full.strip_prefix(&self.root).unwrap_or(full);
+        path.to_string_lossy().replace('\\', "/")
+    }
+
+    fn load(&self, path: &str) -> Result<(PathBuf, String), String> {
+        let full = self.resolve(path)?;
+        let meta = fs::metadata(&full).map_err(|e| format!("{path}: {e}"))?;
+        if !meta.is_file() || meta.len() > MAX_FILE_BYTES {
+            return Err(format!("{path}: not a file under {MAX_FILE_BYTES} bytes"));
+        }
+        let content = fs::read_to_string(&full).map_err(|e| format!("{path}: {e}"))?;
+        Ok((full, content))
+    }
+
+    fn files(&self, under: &Path) -> impl Iterator<Item = PathBuf> {
+        let root = self.root.clone();
+        WalkBuilder::new(under)
+            .hidden(false)
+            .require_git(false)
+            .sort_by_file_path(Path::cmp)
+            .filter_entry(move |e| {
+                let relative = e.path().strip_prefix(&root).unwrap_or(e.path());
+                let name = e.file_name().to_str().unwrap_or("");
+                !off_limits(relative) && !matches!(name, "node_modules" | "target" | "vendor")
+            })
+            .build()
+            .flatten()
+            .filter(|e| e.file_type().is_some_and(|t| t.is_file()))
+            .map(|e| e.into_path())
+    }
+
+    fn search(&self, a: SearchArg) -> Result<String, String> {
+        let pattern = regex::Regex::new(&a.pattern).map_err(fail)?;
+        let under = self.resolve(a.path.as_deref().unwrap_or("."))?;
+        let mut out = String::new();
+        let mut hits = 0;
+        for file in self.files(&under) {
+            if fs::metadata(&file).map_or(true, |m| m.len() > MAX_FILE_BYTES) {
+                continue;
+            }
+            let Ok(content) = fs::read_to_string(&file) else {
+                continue;
+            };
+            for (i, line) in content.lines().enumerate() {
+                if !pattern.is_match(line) {
+                    continue;
+                }
+                if hits == MAX_HITS {
+                    out.push_str("More matches exist; narrow the pattern.\n");
+                    return Ok(out);
+                }
+                hits += 1;
+                let _ = writeln!(
+                    out,
+                    "{}:{}: {}",
+                    self.relative(&file),
+                    i + 1,
+                    clip(line.trim())
+                );
+            }
+        }
+        if out.is_empty() {
+            out.push_str("No match.");
+        }
+        Ok(out)
+    }
+
+    fn list(&self, a: ListArg) -> Result<String, String> {
+        let under = self.resolve(a.path.as_deref().unwrap_or("."))?;
+        let mut names: Vec<String> = self
+            .files(&under)
+            .take(MAX_LIST + 1)
+            .map(|f| self.relative(&f))
+            .collect();
+        if names.len() > MAX_LIST {
+            names.truncate(MAX_LIST);
+            names.push("More files exist; list a folder.".into());
+        }
+        if names.is_empty() {
+            return Ok("No files.".into());
+        }
+        Ok(names.join("\n"))
+    }
+
+    fn read(&self, a: ReadArg) -> Result<String, String> {
+        let (_, content) = self.load(&a.path)?;
+        let start = a.start.unwrap_or(1).max(1);
+        let end = a
+            .end
+            .unwrap_or(usize::MAX)
+            .min(start.saturating_add(MAX_READ_LINES - 1));
+        let total = content.lines().count();
+        let mut out = String::new();
+        for (i, line) in content.lines().enumerate().take(end).skip(start - 1) {
+            let _ = writeln!(out, "{}\t{}", i + 1, clip(line));
+        }
+        if end < total && a.end.is_none_or(|asked| asked > end) {
+            let _ = writeln!(out, "({total} lines; continue with start={})", end + 1);
+        }
+        if out.is_empty() {
+            let _ = writeln!(out, "({total} lines; nothing in that range)");
+        }
+        Ok(out)
+    }
+
+    fn edit_lines(&self, a: LineEdits) -> Result<String, String> {
+        if a.edits.is_empty() {
+            return Err("No edits given.".into());
+        }
+        // Each file is loaded once, keyed by its resolved path.
+        let mut files: BTreeMap<PathBuf, Vec<String>> = BTreeMap::new();
+        let mut problems = String::new();
+        for edit in &a.edits {
+            let full = self.resolve(&edit.path)?;
+            if !files.contains_key(&full) {
+                let (_, content) = self.load(&edit.path)?;
+                // Line endings stay attached, so they survive the edit.
+                let lines = content.split_inclusive('\n').map(str::to_string).collect();
+                files.insert(full.clone(), lines);
+            }
+            let lines = files.get_mut(&full).expect("just inserted");
+            let at = format!("{}:{}", edit.path, edit.line);
+            let Some(line) = edit.line.checked_sub(1).and_then(|i| lines.get_mut(i)) else {
+                let _ = writeln!(problems, "{at}: no such line");
+                continue;
+            };
+            match (edit.old.is_empty(), line.matches(&edit.old).count()) {
+                (false, 1) => *line = line.replacen(&edit.old, &edit.new, 1),
+                (true, _) => {
+                    let _ = writeln!(problems, "{at}: `old` is empty");
+                }
+                (_, n) => {
+                    let _ = writeln!(
+                        problems,
+                        "{at}: `old` occurs {n} times in: {}",
+                        clip(line.trim())
+                    );
+                }
+            }
+        }
+        if !problems.is_empty() {
+            return Err(format!("Nothing was changed.\n{problems}"));
+        }
+        // A new line inside `new` shifts later lines of the same file, so lines
+        // were edited by their original numbers and are joined only now.
+        for (path, lines) in &files {
+            fs::write(path, lines.concat()).map_err(|e| format!("{}: {e}", self.relative(path)))?;
+        }
+        Ok(format!(
+            "Changed {} lines in {} files.",
+            a.edits.len(),
+            files.len()
+        ))
+    }
+
+    fn edit_file(&self, a: FileEdit) -> Result<String, String> {
+        let (full, content) = self.load(&a.path)?;
+        let count = if a.old.is_empty() {
+            0
+        } else {
+            content.matches(&a.old).count()
+        };
+        if count != 1 {
+            return Err(format!(
+                "`old` occurs {count} times in {}; it must occur once.",
+                a.path
+            ));
+        }
+        fs::write(&full, content.replacen(&a.old, &a.new, 1)).map_err(fail)?;
+        Ok(format!("Changed {}.", a.path))
+    }
+
+    fn write_file(&self, a: FileContent) -> Result<String, String> {
+        let full = self.resolve(&a.path)?;
+        if let Some(parent) = full.parent() {
+            fs::create_dir_all(parent).map_err(fail)?;
+        }
+        fs::write(&full, &a.content).map_err(|e| format!("{}: {e}", a.path))?;
+        Ok(format!("Wrote {} ({} bytes).", a.path, a.content.len()))
+    }
+
+    async fn command(&mut self, a: CommandArg) -> Result<String, String> {
+        if !(self.approve)(&a.command) {
+            return Err("The person did not allow this command.".into());
+        }
+        let mut command = if cfg!(windows) {
+            let mut c = Command::new("cmd");
+            c.args(["/C", &a.command]);
+            c
+        } else {
+            let mut c = Command::new("sh");
+            c.args(["-c", &a.command]);
+            c
+        };
+        // Commands have no use for the person's model keys.
+        for (name, _) in std::env::vars_os() {
+            if is_secret_name(&name.to_string_lossy()) {
+                command.env_remove(name);
+            }
+        }
+        command
+            .current_dir(&self.root)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true);
+        #[cfg(unix)]
+        command.process_group(0);
+        let mut child = command.spawn().map_err(fail)?;
+        let pid = child.id();
+        let stdout = child.stdout.take().expect("piped");
+        let stderr = child.stderr.take().expect("piped");
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let finished = tokio::time::timeout(COMMAND_TIMEOUT, async {
+            tokio::join!(tail(stdout, &mut out), tail(stderr, &mut err), child.wait()).2
+        })
+        .await;
+        let status = match finished {
+            Ok(status) => status.map_err(fail)?.to_string(),
+            Err(_) => {
+                kill_tree(pid).await;
+                let _ = child.kill().await;
+                format!("stopped after {} seconds", COMMAND_TIMEOUT.as_secs())
+            }
+        };
+        Ok(format!(
+            "{status}\n{}{}",
+            String::from_utf8_lossy(&out),
+            String::from_utf8_lossy(&err)
+        ))
+    }
+}
+
+/// Keeps only the end of a stream, where errors and summaries are.
+async fn tail(mut from: impl AsyncRead + Unpin, into: &mut Vec<u8>) {
+    let mut chunk = [0; 4096];
+    while let Ok(n @ 1..) = from.read(&mut chunk).await {
+        into.extend_from_slice(&chunk[..n]);
+        if into.len() > MAX_COMMAND_OUTPUT {
+            into.drain(..into.len() - MAX_COMMAND_OUTPUT);
+        }
+    }
+}
+
+/// Stops the processes a timed-out command started, not only the shell.
+async fn kill_tree(pid: Option<u32>) {
+    let Some(pid) = pid else { return };
+    let mut kill = if cfg!(windows) {
+        let mut c = Command::new("taskkill");
+        c.args(["/T", "/F", "/PID", &pid.to_string()]);
+        c
+    } else {
+        let mut c = Command::new("kill");
+        c.args(["-KILL", "--", &format!("-{pid}")]);
+        c
+    };
+    let _ = kill
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .await;
+}
+
+fn is_secret_name(name: &str) -> bool {
+    let name = name.to_ascii_uppercase();
+    ["KEY", "TOKEN", "SECRET", "PASSWORD", "CREDENTIAL"]
+        .iter()
+        .any(|word| name.contains(word))
+}
+
+/// Version control data, this tool's own state, and files that usually hold secrets.
+fn off_limits(relative: &Path) -> bool {
+    relative.components().any(|part| {
+        let name = part.as_os_str().to_string_lossy().to_ascii_lowercase();
+        matches!(
+            name.as_str(),
+            ".git" | ".tlstudio" | ".env" | ".npmrc" | ".netrc" | "id_rsa" | "id_ed25519"
+        ) || (name.starts_with(".env.") && !name.ends_with("example"))
+            || name.ends_with(".pem")
+            || name.ends_with(".key")
+    })
+}
+
+fn clip(line: &str) -> std::borrow::Cow<'_, str> {
+    match line.char_indices().nth(MAX_LINE_CHARS) {
+        Some((cut, _)) => format!("{}…", &line[..cut]).into(),
+        None => line.into(),
+    }
+}

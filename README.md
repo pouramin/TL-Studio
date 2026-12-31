@@ -3,7 +3,7 @@
 بازنویسی TL Studio با Rust: یک Agent برنامه‌نویسی سبک که کاربر بدون دانش فنی هم بتواند با آن برنامه‌ی وب بسازد.
 نسخه‌ی Go روی برنچ‌های `main` و `dev` باقی است.
 
-**وضعیت:** مرحله‌ی ۱، حافظه‌ی پروژه. هنوز Agent و رابط کاربری ندارد.
+**وضعیت:** حافظه‌ی پروژه و هسته‌ی Agent. هنوز رابط گرافیکی ندارد، و Agent هنوز با مدل واقعی آزمایش نشده است.
 
 ## اجرا
 
@@ -12,6 +12,21 @@ cargo build --release
 ./target/release/tls --root /path/to/project index
 ./target/release/tls --root /path/to/project callers my_function 2
 ```
+
+### Agent
+
+```sh
+export ANTHROPIC_API_KEY=...   # یا: ant auth login
+./target/release/tls --root /path/to/project run "صفحه‌ی ورود اضافه کن"
+
+# هر سرویس سازگار با OpenAI (OpenRouter، DeepSeek، Ollama و ...)
+export TL_API_KEY=...
+./target/release/tls --root /path/to/project run --provider openai \
+  --base-url https://openrouter.ai/api/v1 --model MODEL_ID "..."
+```
+
+Agent داخل همان پوشه فایل می‌خواند و تغییر می‌دهد و پیش از اجرای هر دستور اجازه می‌گیرد
+(`--allow-commands` اجازه‌گرفتن را خاموش می‌کند). قبل از استفاده روی پروژه‌ی مهم، آن را commit کنید.
 
 اتصال به یک Agent موجود از راه MCP (مثال برای Claude Code):
 

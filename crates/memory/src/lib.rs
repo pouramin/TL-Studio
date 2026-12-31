@@ -9,6 +9,7 @@
 
 mod lang;
 mod parse;
+pub mod render;
 
 use ignore::WalkBuilder;
 use rusqlite::{Connection, params};

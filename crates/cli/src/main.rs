@@ -1,9 +1,9 @@
+mod agent;
 mod mcp;
-mod render;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
-use tl_memory::Index;
+use tl_memory::{Index, render};
 
 const USAGE: &str = "tls - TL Studio project memory
 
@@ -12,7 +12,8 @@ usage: tls [--root DIR] <command>
   find <name>             find symbols
   outline <file>          list the symbols of a file
   callers <name> [depth]  what calls a function
-  mcp                     serve these as MCP tools over stdio";
+  mcp                     serve these as MCP tools over stdio
+  run <task>              let the agent work on a task (see `run --help`)";
 
 fn main() -> ExitCode {
     match run(std::env::args().skip(1).collect()) {
@@ -43,6 +44,14 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
     };
 
     match args.as_slice() {
+        ["run", rest @ ..] => {
+            let rest: Vec<String> = rest.iter().map(|a| a.to_string()).collect();
+            if rest.iter().any(|a| a == "--help") {
+                println!("{}", agent::USAGE);
+                return Ok(());
+            }
+            agent::command(&root, &rest)?;
+        }
         ["index"] => {
             let r = open()?.refresh().map_err(fail)?;
             println!(
