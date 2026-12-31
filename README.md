@@ -38,4 +38,5 @@ claude mcp add tl-memory -- /full/path/to/tls --root /full/path/to/project mcp
 
 زبان‌ها: Rust، Python، TypeScript، TSX، JavaScript، Go.
 
-معماری، بودجه‌ی سبکی و طرح providerها: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+معماری، بودجه‌ی سبکی و طرح providerها: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)  
+نقشه‌ی راه: [docs/ROADMAP.md](docs/ROADMAP.md)
