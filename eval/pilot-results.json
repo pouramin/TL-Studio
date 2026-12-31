@@ -1,0 +1,169 @@
+[
+ {
+  "task": "click-make-context",
+  "arm": "plain",
+  "correct": true,
+  "missing": [],
+  "extra": [],
+  "tokens": 25165,
+  "cost_usd": 0.0425,
+  "turns": 4,
+  "seconds": 7,
+  "tools": [
+   "Grep",
+   "Grep",
+   "Read"
+  ],
+  "error": false
+ },
+ {
+  "task": "click-make-context",
+  "arm": "memory",
+  "correct": true,
+  "missing": [],
+  "extra": [],
+  "tokens": 14018,
+  "cost_usd": 0.0331,
+  "turns": 3,
+  "seconds": 4,
+  "tools": [
+   "mcp__tl-memory__callers",
+   "Grep"
+  ],
+  "error": false
+ },
+ {
+  "task": "click-help-record",
+  "arm": "memory",
+  "correct": true,
+  "missing": [],
+  "extra": [],
+  "tokens": 21597,
+  "cost_usd": 0.0165,
+  "turns": 3,
+  "seconds": 6,
+  "tools": [
+   "Grep",
+   "Read"
+  ],
+  "error": false
+ },
+ {
+  "task": "click-help-record",
+  "arm": "plain",
+  "correct": true,
+  "missing": [],
+  "extra": [],
+  "tokens": 20612,
+  "cost_usd": 0.0169,
+  "turns": 3,
+  "seconds": 6,
+  "tools": [
+   "Grep",
+   "Read"
+  ],
+  "error": false
+ },
+ {
+  "task": "tl-commit-snapshot",
+  "arm": "plain",
+  "correct": true,
+  "missing": [],
+  "extra": [],
+  "tokens": 22181,
+  "cost_usd": 0.0247,
+  "turns": 4,
+  "seconds": 8,
+  "tools": [
+   "Grep",
+   "Grep",
+   "Grep"
+  ],
+  "error": false
+ },
+ {
+  "task": "tl-commit-snapshot",
+  "arm": "memory",
+  "correct": true,
+  "missing": [],
+  "extra": [],
+  "tokens": 14414,
+  "cost_usd": 0.0146,
+  "turns": 3,
+  "seconds": 5,
+  "tools": [
+   "mcp__tl-memory__callers",
+   "Grep"
+  ],
+  "error": false
+ },
+ {
+  "task": "hono-merge-path",
+  "arm": "memory",
+  "correct": true,
+  "missing": [],
+  "extra": [],
+  "tokens": 30418,
+  "cost_usd": 0.0454,
+  "turns": 5,
+  "seconds": 10,
+  "tools": [
+   "mcp__tl-memory__callers",
+   "Grep",
+   "Read",
+   "Read"
+  ],
+  "error": false
+ },
+ {
+  "task": "hono-merge-path",
+  "arm": "plain",
+  "correct": true,
+  "missing": [],
+  "extra": [],
+  "tokens": 27355,
+  "cost_usd": 0.0401,
+  "turns": 4,
+  "seconds": 8,
+  "tools": [
+   "Grep",
+   "Read",
+   "Read"
+  ],
+  "error": false
+ },
+ {
+  "task": "tl-process-chain",
+  "arm": "plain",
+  "correct": true,
+  "missing": [],
+  "extra": [],
+  "tokens": 37971,
+  "cost_usd": 0.0439,
+  "turns": 4,
+  "seconds": 9,
+  "tools": [
+   "Grep",
+   "Read",
+   "Grep"
+  ],
+  "error": false
+ },
+ {
+  "task": "tl-process-chain",
+  "arm": "memory",
+  "correct": true,
+  "missing": [],
+  "extra": [],
+  "tokens": 39360,
+  "cost_usd": 0.0436,
+  "turns": 4,
+  "seconds": 9,
+  "tools": [
+   "Grep",
+   "Read",
+   "Grep"
+  ],
+  "error": false
+ }
+]
