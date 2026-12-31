@@ -68,7 +68,7 @@ Success criterion, unchanged: at least 40% fewer total tokens than plain, with n
 | caddy-clean-path | 59,250 | 34,644 | -42% |
 | tl-resolve-entry | 47,022 | 32,313 | -31% |
 | tl-same-path | 66,600 | 28,138 | -58% |
-| **total of means** | **260,194** | **157,208** | **-40%** |
+| **total of means** | **260,194** | **157,208** | **-39.6%** |
 
 | all 10 runs | plain | edit |
 | --- | --- | --- |
@@ -77,7 +77,7 @@ Success criterion, unchanged: at least 40% fewer total tokens than plain, with n
 | seconds | 209 | 108 |
 | list-price cost | $0.87 | $0.36 |
 
-**The 40% target was not met.**
+**The 40% target was not met, by 0.4 points.**
 
 Tool calls, plain: {'Grep': 14, 'Read': 83, 'Edit': 127}.
 Tool calls, edit: {'mcp__tl-memory__callers': 10, 'mcp__tl-memory__find_symbol': 10, 'Grep': 7, 'mcp__tl-memory__edit_lines': 10}.
