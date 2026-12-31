@@ -1,0 +1,24 @@
+{
+  "repos": {
+    "click": {"url": "https://github.com/pallets/click", "commit": "fb0a8e1a6283e5267478120a6cc0a01909fff3b0", "dir": "src"},
+    "hono": {"url": "https://github.com/honojs/hono", "commit": "62afa2ad9d617db720ba97a1bec20aa75116f615", "dir": "src"},
+    "tlstudio": {"url": "https://github.com/pouramin/TL-Studio", "commit": "f7815a284314627beddeb5f4d6ef98a31ec479e0", "dir": "."}
+  },
+  "tasks": [
+    {"id": "click-make-context", "repo": "click",
+     "question": "Which functions or methods directly call `make_context`?",
+     "expected": ["main", "invoke", "_resolve_context"]},
+    {"id": "click-help-record", "repo": "click",
+     "question": "Which functions or methods directly call `get_help_record`?",
+     "expected": ["format_options", "format_arguments"]},
+    {"id": "tl-commit-snapshot", "repo": "tlstudio",
+     "question": "Which non-test functions directly call `commitSessionSnapshotLocked`?",
+     "expected": ["upsertSession", "putMessages", "putChanges", "recordAcceptedRun", "updateTitle", "putNativeMessageWithCompletion", "markSessionExecution"]},
+    {"id": "hono-merge-path", "repo": "hono",
+     "question": "Which non-test functions or methods call `mergePath`, not counting `mergePath` itself?",
+     "expected": ["proxyCallback", "basePath", "#addRoute", "request"]},
+    {"id": "tl-process-chain", "repo": "tlstudio",
+     "question": "When the HTTP route `POST /local/process` receives a command, which project functions are on the call path from the route handler down to the function that starts the OS process? Include that last function, leave out the handler and helpers off the path.",
+     "expected": ["start", "startInDirectory", "startOwnedCommand"]}
+  ]
+}
