@@ -41,3 +41,33 @@ fn mcp_session_over_stdio() {
     assert_eq!(replies[3]["result"]["isError"], true);
     assert_eq!(replies[4]["error"]["code"], -32700);
 }
+
+/// Replies to one `edit_lines` call, and the file afterwards.
+fn edit(dir: &std::path::Path, flags: &[&str]) -> (serde_json::Value, String) {
+    std::fs::create_dir_all(dir).unwrap();
+    std::fs::write(dir.join("a.py"), "target(1)\n").unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_tls"))
+        .args(["--root", dir.to_str().unwrap(), "mcp"])
+        .args(flags)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let request = r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"edit_lines","arguments":{"edits":[{"path":"a.py","line":1,"old":"1","new":"2"}]}}}"#;
+    writeln!(child.stdin.take().unwrap(), "{request}").unwrap();
+    let out = child.wait_with_output().unwrap();
+    let file = std::fs::read_to_string(dir.join("a.py")).unwrap();
+    std::fs::remove_dir_all(dir).unwrap();
+    (serde_json::from_slice(&out.stdout).unwrap(), file)
+}
+
+#[test]
+fn editing_over_mcp_needs_the_flag() {
+    let dir = std::env::temp_dir().join(format!("tl-mcp-edit-{}", std::process::id()));
+    let (refused, file) = edit(&dir, &[]);
+    assert_eq!(refused["result"]["isError"], true);
+    assert_eq!(file, "target(1)\n");
+    let (done, file) = edit(&dir, &["--edits"]);
+    assert_eq!(done["result"]["isError"], false, "{done}");
+    assert_eq!(file, "target(2)\n");
+}

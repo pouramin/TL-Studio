@@ -3,6 +3,7 @@ mod mcp;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
+use tl_agent::tools::Toolbox;
 use tl_memory::{Index, render};
 
 const USAGE: &str = "tls - TL Studio project memory
@@ -12,7 +13,7 @@ usage: tls [--root DIR] <command>
   find <name>             find symbols
   outline <file>          list the symbols of a file
   callers <name> [depth]  what calls a function
-  mcp                     serve these as MCP tools over stdio
+  mcp [--edits]           serve these as MCP tools over stdio; --edits adds edit_lines
   run <task>              let the agent work on a task (see `run --help`)";
 
 fn main() -> ExitCode {
@@ -79,10 +80,16 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
             let result = fresh()?.callers(name, depth, 100).map_err(fail)?;
             print!("{}", render::callers(name, &result));
         }
-        ["mcp"] => {
+        ["mcp", flags @ ..] => {
+            let editor = match flags {
+                [] => None,
+                ["--edits"] => Some(Toolbox::open(&root, Box::new(|_| false))?),
+                _ => return Err(USAGE.into()),
+            };
             let mut index = open()?;
             mcp::serve(
                 &mut index,
+                editor.as_ref(),
                 std::io::stdin().lock(),
                 std::io::stdout().lock(),
             )

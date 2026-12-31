@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Code-change tasks, with and without tl-memory. Correct means it still compiles.
 
-usage: run_edit.py <tls binary> <dir holding one source copy per repo> <output dir> [repeats]
+usage: run_edit.py <tls binary> <dir holding one source copy per repo> <output dir> [repeats] [arm]
+The second arm is "memory" (read-only tools) or "edit" (memory and edit_lines).
 Each run spends model credit. The agent can read and edit a throwaway copy, not run commands.
 `go vet` then type-checks the copy, tests included, without executing it.
 """
@@ -9,6 +10,8 @@ import json, os, pathlib, re, shutil, subprocess, sys, tempfile, time
 
 tls, sources, out = (pathlib.Path(a).resolve() for a in sys.argv[1:4])
 repeats = int(sys.argv[4]) if len(sys.argv) > 4 else 2
+second = sys.argv[5] if len(sys.argv) > 5 else "memory"
+assert second in ("memory", "edit")
 spec = json.loads((pathlib.Path(__file__).parent / "tasks-edit.json").read_text())
 MODEL = "claude-sonnet-5-6"
 out.mkdir(parents=True, exist_ok=True)
@@ -19,8 +22,9 @@ def run(task, arm, repeat):
     repo = work / "repo"
     shutil.copytree(sources / task["repo"], repo, ignore=shutil.ignore_patterns(".tlstudio"))
     servers = {}
-    if arm == "memory":
-        servers["tl-memory"] = {"command": str(tls), "args": ["--root", str(repo), "mcp"]}
+    if arm != "plain":
+        flags = ["--edits"] if arm == "edit" else []
+        servers["tl-memory"] = {"command": str(tls), "args": ["--root", str(repo), "mcp", *flags]}
     config = work / "mcp.json"
     config.write_text(json.dumps({"mcpServers": servers}))
     allowed = ["Read", "Grep", "Glob", "Edit"] + (["mcp__tl-memory"] if servers else [])
@@ -56,7 +60,7 @@ def run(task, arm, repeat):
 rows = []
 for repeat in range(repeats):
     for i, task in enumerate(spec["tasks"]):
-        for arm in (("plain", "memory") if (i + repeat) % 2 == 0 else ("memory", "plain")):
+        for arm in (("plain", second) if (i + repeat) % 2 == 0 else (second, "plain")):
             rows.append(run(task, arm, repeat))
             print(json.dumps({k: v for k, v in rows[-1].items() if k != "tools"}), flush=True)
             (out / "results.json").write_text(json.dumps(rows, indent=1))

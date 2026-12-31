@@ -195,6 +195,11 @@ impl Toolbox {
         })
     }
 
+    /// `edit_lines` on its own, for callers outside the agent loop.
+    pub fn apply_line_edits(&self, input: Value) -> Result<String, String> {
+        self.edit_lines(arg(input)?)
+    }
+
     pub async fn run(&mut self, call: &ToolCall) -> ToolOutput {
         let outcome = match call.input.clone() {
             Ok(input) => self.dispatch(&call.name, input).await,

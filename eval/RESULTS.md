@@ -50,3 +50,11 @@ Tool calls with memory: {'mcp__tl-memory__callers': 10, 'Grep': 12, 'Read': 81, 
 Limits: one kind of task, names that are mostly unique (the easy case for text search), one model,
 two runs per cell. The agent could not run a compiler, which a real session can, and a compiler
 also finds missed call sites.
+
+# Pilot 3: plan, written before the runs
+
+The same five code-change tasks, prompts, model, grading and two runs per arm as pilot 2. The second
+arm ("edit") adds `edit_lines` to the memory tools: several call sites change in one call, without
+reading the files first. The plain arm is run again alongside it.
+
+Success criterion, unchanged: at least 40% fewer total tokens than plain, with no fewer correct runs.
