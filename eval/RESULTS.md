@@ -58,3 +58,30 @@ arm ("edit") adds `edit_lines` to the memory tools: several call sites change in
 reading the files first. The plain arm is run again alongside it.
 
 Success criterion, unchanged: at least 40% fewer total tokens than plain, with no fewer correct runs.
+
+## Results
+
+| task | tokens plain (mean) | tokens edit (mean) | change |
+| --- | --- | --- | --- |
+| caddy-join-address | 41,308 | 30,448 | -26% |
+| caddy-path-join | 46,014 | 31,664 | -31% |
+| caddy-clean-path | 59,250 | 34,644 | -42% |
+| tl-resolve-entry | 47,022 | 32,313 | -31% |
+| tl-same-path | 66,600 | 28,138 | -58% |
+| **total of means** | **260,194** | **157,208** | **-40%** |
+
+| all 10 runs | plain | edit |
+| --- | --- | --- |
+| correct | 10 | 10 |
+| turns | 234 | 47 |
+| seconds | 209 | 108 |
+| list-price cost | $0.87 | $0.36 |
+
+**The 40% target was not met.**
+
+Tool calls, plain: {'Grep': 14, 'Read': 83, 'Edit': 127}.
+Tool calls, edit: {'mcp__tl-memory__callers': 10, 'mcp__tl-memory__find_symbol': 10, 'Grep': 7, 'mcp__tl-memory__edit_lines': 10}.
+
+Limits: this is the kind of change `edit_lines` was built for (the same small edit at many call sites),
+with mostly unique names, in Go, with one model and two runs per cell. Nothing here shows a saving for
+other work, such as writing new features. Run through Claude Code over MCP, not through our own agent.
