@@ -3,11 +3,13 @@
 
 use crate::{Conversation, Next, Reply, ToolCall, ToolOutput, ToolSpec, Usage};
 use anthropic::types::beta::messages::{
-    BetaCacheControlEphemeral, BetaContentBlock, BetaEffortLevel, BetaFallbacksParam,
-    BetaMessageParam, BetaOutputConfig, BetaStopReason, BetaTool, BetaToolInputSchema,
-    BetaToolResultBlockParam, MessageCreateParams,
+    BetaCacheControlEphemeral, BetaCompact20260112Edit, BetaContentBlock,
+    BetaContextManagementConfig, BetaEffortLevel, BetaFallbacksParam, BetaMessageParam,
+    BetaOutputConfig, BetaStopReason, BetaTool, BetaToolInputSchema, BetaToolResultBlockParam,
+    MessageCreateParams,
 };
 use anthropic::{Client, ClientBuilder};
+use serde_json::Value;
 
 pub const DEFAULT_MODEL: &str = "claude-opus-5-6";
 const MAX_TOKENS: i64 = 64_000;
@@ -18,6 +20,14 @@ pub struct Claude {
 }
 
 impl Claude {
+    /// Continues a saved conversation with something more from the person.
+    pub fn restore(&mut self, history: Value) -> Result<(), String> {
+        let messages: Vec<BetaMessageParam> =
+            serde_json::from_value(history).map_err(|e| format!("saved session: {e}"))?;
+        self.params.messages = messages;
+        Ok(())
+    }
+
     /// `base_url` is for a gateway or a test server; `None` is Anthropic.
     /// `api_key` replaces what the environment provides.
     pub fn new(
@@ -48,6 +58,11 @@ impl Claude {
                 )
                 // A refused request is retried on a model Anthropic picks.
                 .add_beta("server-side-fallback-2026-07-01")
+                // Long conversations are summarised by the server.
+                .add_beta("compact-2026-01-12")
+                .context_management(
+                    BetaContextManagementConfig::new().add_edit(BetaCompact20260112Edit::new()),
+                )
                 .fallbacks(BetaFallbacksParam::Default);
         for tool in tools {
             let schema =
@@ -60,15 +75,21 @@ impl Claude {
 }
 
 impl Conversation for Claude {
-    async fn send(&mut self) -> Result<Reply, String> {
-        let stream = self.client.beta().messages().create_stream(&self.params);
-        let mut message = stream
+    async fn send(&mut self, on_text: &mut dyn FnMut(&str)) -> Result<Reply, String> {
+        let mut stream = self
+            .client
+            .beta()
+            .messages()
+            .create_stream(&self.params)
             .accumulate()
             .await
-            .map_err(|e| e.to_string())?
-            .final_message()
-            .await
             .map_err(|e| e.to_string())?;
+        while let Some(event) = stream.try_next().await.map_err(|e| e.to_string())? {
+            if let Some(text) = event.text_delta() {
+                on_text(text);
+            }
+        }
+        let mut message = stream.final_message().await.map_err(|e| e.to_string())?;
 
         // What a refused model produced before the fallback must not be run or sent back.
         if let Some(at) = message.content.iter().rposition(|b| b.kind() == "fallback") {
@@ -124,6 +145,15 @@ impl Conversation for Claude {
             self.params = std::mem::replace(&mut self.params, empty()).add_message(message);
         }
         Ok(Reply { text, next, usage })
+    }
+
+    fn add_user(&mut self, text: &str) {
+        self.params =
+            std::mem::replace(&mut self.params, empty()).add_message(BetaMessageParam::user(text));
+    }
+
+    fn history(&self) -> Result<Value, String> {
+        serde_json::to_value(&self.params.messages).map_err(|e| e.to_string())
     }
 
     fn push_results(&mut self, results: Vec<ToolOutput>) {

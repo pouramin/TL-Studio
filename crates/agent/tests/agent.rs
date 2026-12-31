@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use tl_agent::anthropic_api::Claude;
 use tl_agent::openai_api::OpenAiCompatible;
 use tl_agent::tools::{Toolbox, specs};
-use tl_agent::{End, Limits, ToolCall, ToolOutput, run};
+use tl_agent::{Conversation, End, Event, Limits, ToolCall, ToolOutput, run};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
@@ -124,35 +124,65 @@ fn assert_edited(project: &Project) {
     );
 }
 
+/// A reply as chat completions streams it, with the arguments in two pieces.
+fn chunks(text: &str, calls: &[(&str, &str, String)], finish: &str) -> String {
+    let mut all = vec![json!({"choices": [{"delta": {"role": "assistant", "content": text}}]})];
+    for (index, (id, name, arguments)) in calls.iter().enumerate() {
+        let (head, tail) = arguments.split_at(arguments.len() / 2);
+        all.push(json!({"choices": [{"delta": {"tool_calls": [
+            {"index": index, "id": id, "type": "function",
+             "function": {"name": name, "arguments": head}}]}}]}));
+        all.push(json!({"choices": [{"delta": {"tool_calls": [
+            {"index": index, "function": {"arguments": tail}}]}}]}));
+    }
+    all.push(json!({"choices": [{"delta": {}, "finish_reason": finish}]}));
+    all.push(
+        json!({"choices": [], "usage": {"prompt_tokens": 10, "completion_tokens": 5,
+        "prompt_tokens_details": {"cached_tokens": 4}}}),
+    );
+    let mut body: String = all.iter().map(|e| format!("data: {e}\n\n")).collect();
+    body.push_str("data: [DONE]\n\n");
+    body
+}
+
+const SSE: &str = "text/event-stream";
+
 #[tokio::test]
 async fn openai_compatible_runs_tools_and_reports_back() {
     let project = Project::new("openai", &SOURCE);
-    let usage = json!({"prompt_tokens": 10, "completion_tokens": 5,
-                       "prompt_tokens_details": {"cached_tokens": 4}});
-    let first = json!({"usage": usage, "choices": [{"finish_reason": "tool_calls", "message": {
-    "role": "assistant", "content": null, "tool_calls": [
-        {"id": "c1", "type": "function", "function": {"name": "edit_lines", "arguments": edits().to_string()}},
-        {"id": "c2", "type": "function", "function": {"name": "callers", "arguments": "{oops"}},
-    ]}}]});
-    let last = json!({"usage": usage, "choices": [{"finish_reason": "stop",
-        "message": {"role": "assistant", "content": "Done."}}]});
-    let (url, seen) = serve(
-        "application/json",
-        vec![first.to_string(), last.to_string()],
-    )
-    .await;
+    let first = chunks(
+        "",
+        &[
+            ("c1", "edit_lines", edits().to_string()),
+            ("c2", "callers", "{oops".into()),
+        ],
+        "tool_calls",
+    );
+    let (url, seen) = serve(SSE, vec![first, chunks("Done.", &[], "stop")]).await;
 
     let mut chat = OpenAiCompatible::new("m", "system", &specs(), "task", &url, None).unwrap();
-    let outcome = run(&mut chat, &mut project.tools(), Limits::default(), |_| {})
-        .await
-        .unwrap();
+    let mut shown = String::new();
+    let outcome = run(
+        &mut chat,
+        &mut project.tools(),
+        Limits::default(),
+        |event| {
+            if let Event::Text(text) = event {
+                shown.push_str(text);
+            }
+        },
+    )
+    .await
+    .unwrap();
 
     assert_eq!((outcome.end, outcome.turns), (End::Done, 2));
     assert_eq!(outcome.usage.total(), 30);
+    assert_eq!(shown, "Done.");
     assert_edited(&project);
     let seen = seen.lock().unwrap();
     let messages = seen[1]["messages"].as_array().unwrap();
     assert_eq!(messages.len(), 5);
+    assert_eq!(messages[2]["tool_calls"][1]["function"]["arguments"], "{}");
     assert_eq!(messages[3]["content"], "Changed 3 lines in 2 files.");
     assert!(
         messages[4]["content"]
@@ -160,6 +190,69 @@ async fn openai_compatible_runs_tools_and_reports_back() {
             .unwrap()
             .contains("not valid JSON")
     );
+}
+
+#[tokio::test]
+async fn a_saved_conversation_goes_on() {
+    let project = Project::new("resume", &SOURCE);
+    let reply = || chunks("Hi.", &[], "stop");
+    let (url, seen) = serve(SSE, vec![reply(), reply()]).await;
+    let mut first = OpenAiCompatible::new("m", "s", &specs(), "one", &url, None).unwrap();
+    run(&mut first, &mut project.tools(), Limits::default(), |_| {})
+        .await
+        .unwrap();
+
+    let mut second = OpenAiCompatible::new("m", "s", &specs(), "unused", &url, None).unwrap();
+    second.restore(first.history().unwrap()).unwrap();
+    second.add_user("two");
+    run(&mut second, &mut project.tools(), Limits::default(), |_| {})
+        .await
+        .unwrap();
+
+    let seen = seen.lock().unwrap();
+    let said: Vec<&str> = seen[1]["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["content"].as_str().unwrap())
+        .collect();
+    assert_eq!(said, ["s", "one", "Hi.", "two"]);
+}
+
+#[tokio::test]
+async fn a_saved_claude_conversation_goes_on() {
+    let project = Project::new("claude-resume", &SOURCE);
+    let reply = || events(&[json!({"type": "text", "text": "Hi."})], "end_turn");
+    let (url, seen) = serve(SSE, vec![reply(), reply()]).await;
+    let new = |task| {
+        Claude::new(
+            "claude-opus-5-6",
+            "medium",
+            "s",
+            &specs(),
+            task,
+            Some(&url),
+            Some("test-key"),
+        )
+        .unwrap()
+    };
+    let mut first = new("one");
+    run(&mut first, &mut project.tools(), Limits::default(), |_| {})
+        .await
+        .unwrap();
+
+    let mut second = new("unused");
+    second.restore(first.history().unwrap()).unwrap();
+    second.add_user("two");
+    run(&mut second, &mut project.tools(), Limits::default(), |_| {})
+        .await
+        .unwrap();
+
+    let seen = seen.lock().unwrap();
+    let messages = seen[1]["messages"].as_array().unwrap();
+    assert_eq!(messages.len(), 3);
+    assert_eq!(messages[1]["role"], "assistant");
+    assert_eq!(messages[1]["content"][0]["text"], "Hi.");
 }
 
 /// A reply as the Messages API streams it.
@@ -230,11 +323,12 @@ async fn claude_runs_tools_and_sends_the_whole_history() {
 #[tokio::test]
 async fn a_cut_off_reply_runs_nothing() {
     let project = Project::new("cut", &SOURCE);
-    let reply = json!({"usage": {}, "choices": [{"finish_reason": "length", "message": {
-        "role": "assistant", "content": "", "tool_calls": [
-            {"id": "c1", "type": "function", "function": {"name": "write_file",
-             "arguments": "{\"path\":\"a.py\",\"content\":\"\"}"}}]}}]});
-    let (url, _) = serve("application/json", vec![reply.to_string()]).await;
+    let call = (
+        "c1",
+        "write_file",
+        "{\"path\":\"a.py\",\"content\":\"\"}".to_string(),
+    );
+    let (url, _) = serve(SSE, vec![chunks("", &[call], "length")]).await;
     let mut chat = OpenAiCompatible::new("m", "s", &specs(), "t", &url, None).unwrap();
     let outcome = run(&mut chat, &mut project.tools(), Limits::default(), |_| {})
         .await

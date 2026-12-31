@@ -1,5 +1,6 @@
 mod agent;
 mod mcp;
+mod store;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -14,7 +15,8 @@ usage: tls [--root DIR] <command>
   outline <file>          list the symbols of a file
   callers <name> [depth]  what calls a function
   mcp [--edits]           serve these as MCP tools over stdio; --edits adds edit_lines
-  run <task>              let the agent work on a task (see `run --help`)";
+  run <task>, chat        work with the agent (see `run --help`)
+  providers, connect, disconnect, models";
 
 fn main() -> ExitCode {
     match run(std::env::args().skip(1).collect()) {
@@ -45,13 +47,22 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
     };
 
     match args.as_slice() {
-        ["run", rest @ ..] => {
+        [
+            name @ ("run" | "chat" | "connect" | "disconnect" | "models" | "providers"),
+            rest @ ..,
+        ] => {
             let rest: Vec<String> = rest.iter().map(|a| a.to_string()).collect();
             if rest.iter().any(|a| a == "--help") {
                 println!("{}", agent::USAGE);
                 return Ok(());
             }
-            agent::command(&root, &rest)?;
+            match *name {
+                "connect" => agent::connect(&rest)?,
+                "disconnect" => agent::disconnect(&rest)?,
+                "models" => agent::models(&rest)?,
+                "providers" => agent::providers(),
+                _ => agent::command(&root, &rest, *name == "chat")?,
+            }
         }
         ["index"] => {
             let r = open()?.refresh().map_err(fail)?;

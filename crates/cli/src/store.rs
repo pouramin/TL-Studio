@@ -1,0 +1,195 @@
+//! What the person's settings are kept in: keys in the operating system's
+//! keychain, the chosen provider in a config file, conversations in the project.
+
+use serde_json::{Value, json};
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+use tl_agent::providers::Provider;
+
+const SERVICE: &str = "tlstudio";
+
+/// `TL_CONFIG_DIR`, or the usual place for this system.
+fn config_dir() -> Result<PathBuf, String> {
+    let var = |name: &str| {
+        std::env::var_os(name)
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+    };
+    if let Some(dir) = var("TL_CONFIG_DIR") {
+        return Ok(dir);
+    }
+    let base = if cfg!(windows) {
+        var("APPDATA")
+    } else {
+        var("XDG_CONFIG_HOME").or_else(|| var("HOME").map(|h| h.join(".config")))
+    };
+    base.map(|b| b.join("tlstudio"))
+        .ok_or_else(|| "no home directory for settings".into())
+}
+
+/// Writes a file only this user can read.
+fn write_private(path: &Path, content: &str) -> Result<(), String> {
+    let fail = |e: std::io::Error| format!("{}: {e}", path.display());
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(fail)?;
+    }
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut file = options.open(path).map_err(fail)?;
+    file.write_all(content.as_bytes()).map_err(fail)
+}
+
+fn read_json(path: &Path) -> Value {
+    fs::read_to_string(path)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or(Value::Null)
+}
+
+fn entry(provider: &str) -> Option<keyring::Entry> {
+    // Tests and machines without a keychain can skip it.
+    if std::env::var_os("TL_NO_KEYCHAIN").is_some() {
+        return None;
+    }
+    keyring::Entry::new(SERVICE, provider).ok()
+}
+
+fn keys_file() -> Result<PathBuf, String> {
+    Ok(config_dir()?.join("keys.json"))
+}
+
+/// Keeps a key. Returns where, so the person can be told.
+pub fn save_key(provider: &str, key: &str) -> Result<String, String> {
+    if entry(provider).is_some_and(|e| e.set_password(key).is_ok()) {
+        // A copy left in the file from before would be a second secret to lose.
+        forget_in_file(provider)?;
+        return Ok("the system keychain".into());
+    }
+    let path = keys_file()?;
+    let mut keys = read_json(&path);
+    if !keys.is_object() {
+        keys = json!({});
+    }
+    keys[provider] = key.into();
+    write_private(&path, &keys.to_string())?;
+    Ok(format!(
+        "{} (no keychain here, so it is NOT encrypted; only your user can read it)",
+        path.display()
+    ))
+}
+
+fn forget_in_file(provider: &str) -> Result<(), String> {
+    let path = keys_file()?;
+    let mut keys = read_json(&path);
+    if keys
+        .as_object_mut()
+        .is_some_and(|k| k.remove(provider).is_some())
+    {
+        write_private(&path, &keys.to_string())?;
+    }
+    Ok(())
+}
+
+pub fn forget_key(provider: &str) -> Result<(), String> {
+    if let Some(entry) = entry(provider) {
+        // Fails when there is nothing to delete, which is fine.
+        let _ = entry.delete_credential();
+    }
+    forget_in_file(provider)
+}
+
+/// The key for a provider: from the environment, else what `connect` kept.
+pub fn key(provider: &Provider) -> Option<String> {
+    let from_env = provider
+        .key_env
+        .as_ref()
+        .and_then(|name| std::env::var(name).ok())
+        .filter(|k| !k.is_empty());
+    from_env
+        .or_else(|| entry(&provider.id)?.get_password().ok())
+        .or_else(|| {
+            let keys = read_json(&keys_file().ok()?);
+            keys[provider.id.as_str()].as_str().map(str::to_string)
+        })
+}
+
+#[derive(Debug, Default)]
+pub struct Defaults {
+    pub provider: Option<String>,
+    pub model: Option<String>,
+}
+
+pub fn defaults() -> Defaults {
+    let config = config_dir().map(|d| read_json(&d.join("config.json")));
+    let config = config.unwrap_or(Value::Null);
+    let text = |key: &str| config[key].as_str().map(str::to_string);
+    Defaults {
+        provider: text("provider"),
+        model: text("model"),
+    }
+}
+
+pub fn save_defaults(defaults: &Defaults) -> Result<(), String> {
+    let content = json!({"provider": defaults.provider, "model": defaults.model});
+    write_private(&config_dir()?.join("config.json"), &content.to_string())
+}
+
+/// A conversation kept in the project, under the directory git ignores.
+pub struct Session {
+    pub path: PathBuf,
+    pub provider: String,
+    pub model: String,
+    pub history: Value,
+}
+
+fn sessions_dir(root: &Path) -> PathBuf {
+    root.join(".tlstudio").join("sessions")
+}
+
+pub fn new_session(root: &Path, provider: &str, model: &str) -> Session {
+    let millis = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis());
+    Session {
+        // Zero padded, so names sort by age.
+        path: sessions_dir(root).join(format!("{millis:015}.json")),
+        provider: provider.into(),
+        model: model.into(),
+        history: Value::Null,
+    }
+}
+
+pub fn last_session(root: &Path) -> Result<Session, String> {
+    let path = fs::read_dir(sessions_dir(root))
+        .ok()
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "json"))
+        .max()
+        .ok_or("no saved conversation in this project")?;
+    let saved = read_json(&path);
+    let text = |key: &str| {
+        saved[key]
+            .as_str()
+            .map(str::to_string)
+            .ok_or_else(|| format!("{}: damaged", path.display()))
+    };
+    Ok(Session {
+        provider: text("provider")?,
+        model: text("model")?,
+        history: saved["history"].clone(),
+        path,
+    })
+}
+
+pub fn save_session(session: &Session) -> Result<(), String> {
+    let content = json!({"provider": session.provider, "model": session.model,
+                         "history": session.history});
+    write_private(&session.path, &content.to_string())
+}

@@ -3,6 +3,7 @@
 
 pub mod anthropic_api;
 pub mod openai_api;
+pub mod providers;
 pub mod tools;
 
 use serde_json::Value;
@@ -71,8 +72,16 @@ pub struct Reply {
 /// One conversation with one provider. It keeps the history in the provider's
 /// own format and only ever appends to it.
 pub trait Conversation {
-    /// Sends the history and records the reply.
-    fn send(&mut self) -> impl Future<Output = Result<Reply, String>>;
+    /// Sends the history and records the reply. Text is passed to `on_text`
+    /// as it arrives.
+    fn send(
+        &mut self,
+        on_text: &mut dyn FnMut(&str),
+    ) -> impl Future<Output = Result<Reply, String>>;
+    /// The person says something more.
+    fn add_user(&mut self, text: &str);
+    /// Everything said so far, in the provider's format, to save and restore.
+    fn history(&self) -> Result<Value, String>;
     /// Records one result for every call of the last reply.
     fn push_results(&mut self, results: Vec<ToolOutput>);
 }
@@ -95,6 +104,7 @@ impl Default for Limits {
 
 #[derive(Debug, Clone)]
 pub enum Event<'a> {
+    /// The next piece of the model's answer.
     Text(&'a str),
     Call(&'a ToolCall),
     Result(&'a ToolOutput),
@@ -129,12 +139,11 @@ pub async fn run(
         if usage.total() >= limits.tokens {
             break End::Stopped(format!("token limit of {} reached", limits.tokens));
         }
-        let reply = conversation.send().await?;
+        let reply = conversation
+            .send(&mut |text| on_event(Event::Text(text)))
+            .await?;
         turns += 1;
         usage.add(reply.usage);
-        if !reply.text.is_empty() {
-            on_event(Event::Text(&reply.text));
-        }
         match reply.next {
             Next::Done => break End::Done,
             Next::Stopped(why) => break End::Stopped(why),
