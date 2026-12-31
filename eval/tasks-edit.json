@@ -1,0 +1,52 @@
+{
+ "success_criterion": "At least 40% fewer total tokens with memory, with no fewer correct runs.",
+ "repos": {
+  "caddy": {
+   "url": "https://github.com/caddyserver/caddy",
+   "commit": "6c9ec773b6abd5a3b3a83c4e948c0a44b512193e",
+   "dir": "."
+  },
+  "tlstudio": {
+   "url": "https://github.com/pouramin/TL-Studio",
+   "commit": "f7815a284314627beddeb5f4d6ef98a31ec479e0",
+   "dir": "."
+  }
+ },
+ "tasks": [
+  {
+   "id": "caddy-join-address",
+   "repo": "caddy",
+   "file": "listeners.go",
+   "signature": "func JoinNetworkAddress\\(network, host, port string, strict bool\\) string",
+   "question": "In this Go repository, add a new last parameter `strict bool` to the function `JoinNetworkAddress`. The function does not use it yet. Every existing call, including calls in tests, passes `false`. Change nothing else."
+  },
+  {
+   "id": "caddy-path-join",
+   "repo": "caddy",
+   "file": "modules/caddyhttp/caddyhttp.go",
+   "signature": "func SanitizedPathJoin\\(root, reqPath string, strict bool\\) string",
+   "question": "In this Go repository, add a new last parameter `strict bool` to the function `SanitizedPathJoin`. The function does not use it yet. Every existing call, including calls in tests, passes `false`. Change nothing else."
+  },
+  {
+   "id": "caddy-clean-path",
+   "repo": "caddy",
+   "file": "modules/caddyhttp/caddyhttp.go",
+   "signature": "func CleanPath\\(p string, collapseSlashes(?: bool)?, strict bool\\) string",
+   "question": "In this Go repository, add a new last parameter `strict bool` to the function `CleanPath`. The function does not use it yet. Every existing call, including calls in tests, passes `false`. Change nothing else."
+  },
+  {
+   "id": "tl-resolve-entry",
+   "repo": "tlstudio",
+   "file": "cmd/launcher/files.go",
+   "signature": "func resolveProjectEntry\\(project, requested string, strict bool\\) \\(string, string, error\\)",
+   "question": "In this Go repository, add a new last parameter `strict bool` to the function `resolveProjectEntry`. The function does not use it yet. Every existing call, including calls in tests, passes `false`. Change nothing else."
+  },
+  {
+   "id": "tl-same-path",
+   "repo": "tlstudio",
+   "file": "cmd/launcher/project_history.go",
+   "signature": "func sameProjectPath\\(a, b string, strict bool\\) bool",
+   "question": "In this Go repository, add a new last parameter `strict bool` to the function `sameProjectPath`. The function does not use it yet. Every existing call, including calls in tests, passes `false`. Change nothing else."
+  }
+ ]
+}
