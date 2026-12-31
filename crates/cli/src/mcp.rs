@@ -90,7 +90,7 @@ fn tools() -> Value {
         ),
         tool(
             "callers",
-            "Who calls a function. depth > 1 also follows callers of callers, to see what a change may affect. Matched by name.",
+            "Every call site of a function, with its source line; use instead of text search. depth > 1 also follows callers of callers, to see what a change may affect. Matched by name.",
             json!({"name": text, "depth": number, "limit": number}),
             "name"
         ),

@@ -16,6 +16,8 @@ pub struct ParsedSymbol {
 pub struct ParsedCall {
     pub name: String,
     pub line: usize,
+    /// The source line of the call, trimmed.
+    pub text: String,
     /// Index into `Parsed::symbols` of the innermost enclosing symbol.
     pub caller: Option<usize>,
 }
@@ -27,6 +29,7 @@ pub struct Parsed {
 }
 
 const MAX_SIGNATURE_CHARS: usize = 160;
+const MAX_LINE_CHARS: usize = 120;
 
 pub fn parse(lang: Lang, source: &str) -> Parsed {
     let mut parser = Parser::new();
@@ -37,6 +40,8 @@ pub fn parse(lang: Lang, source: &str) -> Parsed {
     let Some(tree) = parser.parse(source, None) else {
         return out;
     };
+
+    let lines: Vec<&str> = source.lines().collect();
 
     // Explicit stack: deeply nested files must not overflow the call stack.
     let mut stack: Vec<(Node, Option<usize>)> = vec![(tree.root_node(), None)];
@@ -54,9 +59,11 @@ pub fn parse(lang: Lang, source: &str) -> Parsed {
         if lang.is_call(node.kind())
             && let Some(name) = callee_name(node, source)
         {
+            let row = name_row(node);
             out.calls.push(ParsedCall {
                 name,
-                line: node.start_position().row + 1,
+                line: row + 1,
+                text: shorten(lines.get(row).map_or("", |l| l.trim()), MAX_LINE_CHARS),
                 caller: enclosing,
             });
         }
@@ -85,8 +92,21 @@ fn declaration(lang: Lang, node: Node, source: &str) -> Option<(String, &'static
     None
 }
 
+/// The line holding the called name, which in a chain is not where the call starts.
+fn name_row(node: Node) -> usize {
+    callee(node).unwrap_or(node).start_position().row
+}
+
 /// The last identifier of the called expression: `a.b::c()` calls `c`.
 fn callee_name(node: Node, source: &str) -> Option<String> {
+    let target = callee(node)?;
+    target
+        .kind()
+        .ends_with("identifier")
+        .then(|| text(target, source))
+}
+
+fn callee(node: Node) -> Option<Node> {
     let mut target = node
         .child_by_field_name("function")
         .or_else(|| node.child_by_field_name("constructor"))?;
@@ -99,10 +119,7 @@ fn callee_name(node: Node, source: &str) -> Option<String> {
             None => break,
         }
     }
-    target
-        .kind()
-        .ends_with("identifier")
-        .then(|| text(target, source))
+    Some(target)
 }
 
 fn text(node: Node, source: &str) -> String {
@@ -119,8 +136,12 @@ fn signature(node: Node, source: &str) -> String {
     let head = &source[node.start_byte()..end];
     let joined = head.split_whitespace().collect::<Vec<_>>().join(" ");
     let trimmed = joined.trim_end_matches(['{', ':', '=', '>']).trim_end();
-    match trimmed.char_indices().nth(MAX_SIGNATURE_CHARS) {
-        Some((cut, _)) => format!("{}…", &trimmed[..cut]),
-        None => trimmed.to_string(),
+    shorten(trimmed, MAX_SIGNATURE_CHARS)
+}
+
+fn shorten(line: &str, max_chars: usize) -> String {
+    match line.char_indices().nth(max_chars) {
+        Some((cut, _)) => format!("{}…", &line[..cut]),
+        None => line.to_string(),
     }
 }

@@ -11,7 +11,7 @@ mod lang;
 mod parse;
 
 use ignore::WalkBuilder;
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, params};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -20,7 +20,7 @@ use std::time::UNIX_EPOCH;
 
 pub use lang::Lang;
 
-const SCHEMA_VERSION: i32 = 1;
+const SCHEMA_VERSION: i32 = 2;
 const MAX_FILE_BYTES: u64 = 1024 * 1024;
 const STATE_DIR: &str = ".tlstudio";
 
@@ -80,14 +80,15 @@ pub struct Caller {
     pub callee: String,
     pub path: String,
     pub line: usize,
+    pub text: String,
     /// Distance from the symbol asked about; 1 is a direct caller.
     pub depth: usize,
 }
 
 #[derive(Debug, Serialize)]
 pub struct Callers {
-    /// How many symbols share the asked name. Above 1, matches are uncertain.
-    pub definitions: usize,
+    /// The symbols that share the asked name. Above 1, matches are uncertain.
+    pub definitions: Vec<Symbol>,
     pub calls: Vec<Caller>,
     pub truncated: bool,
 }
@@ -136,7 +137,7 @@ impl Index {
                  line INTEGER NOT NULL, end_line INTEGER NOT NULL, signature TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS calls(
                  file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
-                 name TEXT NOT NULL, line INTEGER NOT NULL,
+                 name TEXT NOT NULL, line INTEGER NOT NULL, text TEXT NOT NULL,
                  caller_id INTEGER REFERENCES symbols(id) ON DELETE CASCADE);
              CREATE INDEX IF NOT EXISTS symbols_name ON symbols(name);
              CREATE INDEX IF NOT EXISTS symbols_file ON symbols(file_id);
@@ -274,23 +275,15 @@ impl Index {
     /// Who calls `name`, and who calls them, up to `depth` levels: what may be
     /// affected by changing it.
     pub fn callers(&self, name: &str, depth: usize, limit: usize) -> Result<Callers> {
-        let definitions: i64 = self
-            .db
-            .query_row(
-                "SELECT count(*) FROM symbols WHERE name = ?1",
-                [name],
-                |r| r.get(0),
-            )
-            .optional()?
-            .unwrap_or(0);
+        let definitions = self.symbols("WHERE s.name = ?1 ORDER BY f.path, s.line", [name])?;
         let mut q = self.db.prepare(
-            "SELECT s.name, f.path, c.line FROM calls c
+            "SELECT s.name, f.path, c.line, c.text FROM calls c
              JOIN files f ON f.id = c.file_id
              LEFT JOIN symbols s ON s.id = c.caller_id
              WHERE c.name = ?1 ORDER BY f.path, c.line",
         )?;
         let mut out = Callers {
-            definitions: definitions as usize,
+            definitions,
             calls: Vec::new(),
             truncated: false,
         };
@@ -316,6 +309,7 @@ impl Index {
                         callee: callee.clone(),
                         path: row.get(1)?,
                         line: row.get::<_, i64>(2)? as usize,
+                        text: row.get(3)?,
                         depth: level,
                     });
                 }
@@ -355,13 +349,15 @@ fn store(
         ])?;
         ids.push(tx.last_insert_rowid());
     }
-    let mut add_call =
-        tx.prepare_cached("INSERT INTO calls(file_id, name, line, caller_id) VALUES(?1,?2,?3,?4)")?;
+    let mut add_call = tx.prepare_cached(
+        "INSERT INTO calls(file_id, name, line, text, caller_id) VALUES(?1,?2,?3,?4,?5)",
+    )?;
     for c in &parsed.calls {
         add_call.execute(params![
             file_id,
             c.name,
             c.line as i64,
+            c.text,
             c.caller.map(|i| ids[i])
         ])?;
     }

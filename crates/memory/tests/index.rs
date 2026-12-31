@@ -69,7 +69,7 @@ fn every_supported_language_yields_symbols_and_calls() {
     for (file, body) in cases {
         let project = Project::new(&[(file, body)]);
         let result = project.index().callers("target", 1, 10).unwrap();
-        assert_eq!(result.definitions, 1, "{file}");
+        assert_eq!(result.definitions.len(), 1, "{file}");
         assert_eq!(result.calls.len(), 1, "{file}");
         assert_eq!(result.calls[0].caller.as_deref(), Some("user"), "{file}");
     }
@@ -138,4 +138,11 @@ fn deeply_nested_source_does_not_overflow() {
     let body = format!("x = {}1{}\n", "f(".repeat(20_000), ")".repeat(20_000));
     let project = Project::new(&[("deep.py", &body)]);
     assert_eq!(project.index().callers("f", 1, 5).unwrap().calls.len(), 5);
+}
+
+#[test]
+fn a_call_in_a_chain_reports_the_line_holding_its_name() {
+    let project = Project::new(&[("a.ts", "builder\n  .first()\n  .target(1);\n")]);
+    let calls = project.index().callers("target", 1, 5).unwrap().calls;
+    assert_eq!((calls[0].line, calls[0].text.as_str()), (3, ".target(1);"));
 }

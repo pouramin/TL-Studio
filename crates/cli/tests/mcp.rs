@@ -37,7 +37,7 @@ fn mcp_session_over_stdio() {
     assert_eq!(replies.len(), 5, "the notification gets no reply");
     assert_eq!(replies[1]["result"]["tools"].as_array().unwrap().len(), 3);
     let text = replies[2]["result"]["content"][0]["text"].as_str().unwrap();
-    assert!(text.contains("a.py:4 <top level> -> target"), "{text}");
+    assert!(text.contains("a.py:4 in <top level>: target()"), "{text}");
     assert_eq!(replies[3]["result"]["isError"], true);
     assert_eq!(replies[4]["error"]["code"], -32700);
 }
