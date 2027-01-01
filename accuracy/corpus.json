@@ -1,0 +1,9 @@
+{
+  "click": ["https://github.com/pallets/click", "fb0a8e1a6283e5267478120a6cc0a01909fff3b0"],
+  "hono": ["https://github.com/honojs/hono", "62afa2ad9d617db720ba97a1bec20aa75116f615"],
+  "excalidraw": ["https://github.com/excalidraw/excalidraw", "817d8c553c3389650f8b4503984a6d4a5d2f0c11"],
+  "caddy": ["https://github.com/caddyserver/caddy", "6c9ec773b6abd5a3b3a83c4e948c0a44b512193e"],
+  "tokio": ["https://github.com/tokio-rs/tokio", "be8ee45b3fc2d107174e586141b1cb12c93e2ddf"],
+  "serde_json": ["https://github.com/serde-rs/json", "10102c49bfd95e5b8d42a6c0b9530b1732a6fea8"],
+  "syn": ["https://github.com/dtolnay/syn", "0e4bc64fe1e07a574b6f3133927a27991fd40c2e"]
+}

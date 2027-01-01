@@ -164,3 +164,66 @@ fn a_class_field_holding_a_function_is_the_caller() {
         assert_eq!(calls[0].caller.as_deref(), Some("request"), "{file}");
     }
 }
+
+fn callers_of(file: &str, source: &str) -> Vec<(usize, Option<String>)> {
+    let project = Project::new(&[(file, source)]);
+    let calls = project.index().callers("target", 1, 20).unwrap().calls;
+    calls.into_iter().map(|c| (c.line, c.caller)).collect()
+}
+
+fn at(line: usize, caller: &str) -> (usize, Option<String>) {
+    (line, Some(caller.to_string()))
+}
+
+#[test]
+fn calls_inside_rust_macros_are_seen() {
+    let source = "fn check() {\n    assert_eq!(target(), 1);\n    let v = vec![target(); 2];\n    println!(\n        \"{}\",\n        format!(\"{}\", v.target())\n    );\n    quote!(target());\n}\n\ncfg_rt! {\n    pub fn gated() {\n        target();\n    }\n}\n";
+    let found = callers_of("a.rs", source);
+    assert_eq!(
+        found,
+        [
+            at(2, "check"),
+            at(3, "check"),
+            at(6, "check"),
+            at(13, "gated")
+        ]
+    );
+}
+
+#[test]
+fn a_function_is_named_by_what_holds_it() {
+    let source = "const o = { key: () => target(), 'quoted': function () { target() } }\nx.late = async () => {\n  target()\n}\nconst gen = function* () {\n  target()\n}\n";
+    for file in ["a.ts", "a.js"] {
+        let found = callers_of(file, source);
+        let expected = [at(1, "key"), at(1, "quoted"), at(3, "late"), at(6, "gen")];
+        assert_eq!(found, expected, "{file}");
+    }
+}
+
+#[test]
+fn a_call_of_a_returned_function_is_counted_once() {
+    for (file, source) in [
+        ("a.py", "def f():\n    target(1)(2)\n"),
+        ("a.ts", "function f() {\n  target(1)(2)\n}\n"),
+        ("a.go", "package a\nfunc f() { target(1)(2) }\n"),
+    ] {
+        assert_eq!(callers_of(file, source).len(), 1, "{file}");
+    }
+}
+
+#[test]
+fn a_generic_go_call_is_seen() {
+    let source = "package a\nfunc f() {\n\ttarget[*int](nil)\n\terrors.target[*myError](err)\n}\n";
+    assert_eq!(callers_of("a.go", source), [at(3, "f"), at(4, "f")]);
+}
+
+#[test]
+fn a_file_that_does_not_parse_is_named_when_it_mentions_the_symbol() {
+    let project = Project::new(&[
+        ("ok.py", "def f():\n    target()\n"),
+        ("broken.py", "def g(:\n    target(\n"),
+        ("unrelated.py", "def h(:\n"),
+    ]);
+    let found = project.index().callers("target", 1, 5).unwrap();
+    assert_eq!(found.unsure, ["broken.py"]);
+}

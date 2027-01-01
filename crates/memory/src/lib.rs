@@ -21,7 +21,7 @@ use std::time::UNIX_EPOCH;
 
 pub use lang::Lang;
 
-const SCHEMA_VERSION: i32 = 4;
+const SCHEMA_VERSION: i32 = 6;
 const MAX_FILE_BYTES: u64 = 1024 * 1024;
 const STATE_DIR: &str = ".tlstudio";
 
@@ -92,6 +92,8 @@ pub struct Callers {
     pub definitions: Vec<Symbol>,
     pub calls: Vec<Caller>,
     pub truncated: bool,
+    /// Files that mention the name but were not fully parsed.
+    pub unsure: Vec<String>,
 }
 
 pub struct Index {
@@ -130,7 +132,8 @@ impl Index {
         db.execute_batch(
             "CREATE TABLE IF NOT EXISTS files(
                  id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE,
-                 mtime INTEGER NOT NULL, size INTEGER NOT NULL, hash BLOB NOT NULL);
+                 mtime INTEGER NOT NULL, size INTEGER NOT NULL, hash BLOB NOT NULL,
+                 partial INTEGER NOT NULL DEFAULT 0);
              CREATE TABLE IF NOT EXISTS symbols(
                  id INTEGER PRIMARY KEY,
                  file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
@@ -273,6 +276,22 @@ impl Index {
         Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
 
+    /// Read when asked, so only the few partly parsed files cost anything.
+    fn partial_mentions(&self, name: &str) -> Result<Vec<String>> {
+        let mut q = self
+            .db
+            .prepare("SELECT path FROM files WHERE partial ORDER BY path")?;
+        let paths = q.query_map([], |r| r.get::<_, String>(0))?;
+        let mut found = Vec::new();
+        for path in paths {
+            let path = path?;
+            if fs::read_to_string(self.root.join(&path)).is_ok_and(|s| s.contains(name)) {
+                found.push(path);
+            }
+        }
+        Ok(found)
+    }
+
     /// Who calls `name`, and who calls them, up to `depth` levels: what may be
     /// affected by changing it.
     pub fn callers(&self, name: &str, depth: usize, limit: usize) -> Result<Callers> {
@@ -287,6 +306,7 @@ impl Index {
             definitions,
             calls: Vec::new(),
             truncated: false,
+            unsure: self.partial_mentions(name)?,
         };
         let mut seen = HashSet::from([name.to_string()]);
         let mut frontier = vec![name.to_string()];
@@ -331,8 +351,10 @@ fn store(
     source: &str,
 ) -> Result<()> {
     let parsed = parse::parse(lang, source);
-    tx.prepare_cached("INSERT INTO files(path, mtime, size, hash) VALUES(?1,?2,?3,?4)")?
-        .execute(params![path, mtime, size, hash])?;
+    tx.prepare_cached(
+        "INSERT INTO files(path, mtime, size, hash, partial) VALUES(?1,?2,?3,?4,?5)",
+    )?
+    .execute(params![path, mtime, size, hash, parsed.partial])?;
     let file_id = tx.last_insert_rowid();
     let mut ids = Vec::with_capacity(parsed.symbols.len());
     let mut add_symbol = tx.prepare_cached(

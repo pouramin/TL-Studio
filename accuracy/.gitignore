@@ -1,0 +1,5 @@
+work/
+ts/node_modules/
+rust/target/
+oracle-go
+__pycache__/

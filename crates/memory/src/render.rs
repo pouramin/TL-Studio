@@ -59,9 +59,18 @@ pub fn callers(name: &str, result: &Callers) -> String {
         );
     }
     out.push_str(
-        "All indexed call expressions are listed; no need to search for them again. \
-         Uses that are not calls (passing the function as a value, interface declarations) are not.\n",
+        "These are the calls the index found by name. Uses that are not calls (passing the \
+         function as a value, interface declarations) are not listed.\n",
     );
+    if !result.unsure.is_empty() {
+        let shown: Vec<&str> = result.unsure.iter().take(5).map(String::as_str).collect();
+        let _ = writeln!(
+            out,
+            "Incomplete: {} file(s) mention `{name}` but could not be fully parsed; search them: {}",
+            result.unsure.len(),
+            shown.join(", ")
+        );
+    }
     if result.truncated {
         out.push_str("Result truncated. Lower the depth or raise the limit.\n");
     }

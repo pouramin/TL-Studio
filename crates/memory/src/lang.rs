@@ -69,6 +69,8 @@ impl Lang {
     pub fn is_call(self, node: &str) -> bool {
         match self {
             Self::Python => node == "call",
+            // The grammar reads `F[T](x)` as a conversion to a generic type.
+            Self::Go => matches!(node, "call_expression" | "type_conversion_expression"),
             _ => matches!(node, "call_expression" | "new_expression"),
         }
     }
