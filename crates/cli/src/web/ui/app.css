@@ -34,7 +34,7 @@ h1, h2, p { margin: 0; }
 .hint { color: var(--soft); font-size: 12.5px; }
 .bad { color: var(--bad); }
 .icon { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.icon.small { width: 14px; height: 14px; opacity: .6; }
+.icon.small { width: 17px; height: 17px; opacity: .75; }
 a { color: var(--accent); }
 
 /* One kind of button, three weights. */
@@ -165,18 +165,23 @@ nav { display: flex; align-items: center; gap: 8px; height: 56px; flex: none; pa
 
 #code-pane { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(180px, 270px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); margin: 0 16px 12px; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--surface); }
 #explorer { display: flex; flex-direction: column; min-height: 0; border-inline-end: 1px solid var(--line); }
-#tree { flex: 1; overflow: auto; padding: 4px 0; font-size: 13px; }
+#tree { flex: 1; overflow: auto; padding: 4px 0; font-size: 13.5px; }
 #tree > .hint { padding: 8px; }
-.node { display: flex; align-items: center; gap: 5px; padding-block: 1px; padding-inline-end: 6px; cursor: pointer; white-space: nowrap; }
+.node { display: flex; align-items: center; gap: 5px; min-height: 30px; padding-inline: 6px; cursor: pointer; white-space: nowrap; }
+#tree .node { padding-inline-start: calc(6px + var(--depth, 0) * 16px); }
+/* A line down each level, to follow what is inside what. */
+#tree .node:not(.root) { background-image: repeating-linear-gradient(to right, transparent 0 14px, var(--line) 14px 15px, transparent 15px 16px); background-size: calc(var(--depth, 0) * 16px) 100%; background-repeat: no-repeat; }
+.node.root { font-weight: 700; }
+.node .gap { width: 17px; flex: none; }
 .node .label { flex: 1; overflow: hidden; text-overflow: ellipsis; unicode-bidi: isolate; }
 .node:hover { background: var(--sunken); }
 .node.on { background: var(--tint); }
 .node.closed { opacity: .6; }
 .node .row-button { visibility: hidden; }
 .node:hover .row-button, .node:focus-within .row-button { visibility: visible; }
-.row-button { display: inline-grid; place-items: center; width: 24px; height: 24px; flex: none; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--soft); cursor: pointer; }
+.row-button { display: inline-grid; place-items: center; width: 30px; height: 30px; flex: none; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--soft); cursor: pointer; }
 .row-button:hover { background: var(--sunken); color: var(--text); }
-.row-button .icon { width: 15px; height: 15px; opacity: 1; }
+.row-button .icon { width: 19px; height: 19px; opacity: 1; }
 .tool-row { display: flex; align-items: center; gap: 6px; padding: 4px 8px; flex: none; min-width: 0; border-bottom: 1px solid var(--line); }
 .btn.small { height: 28px; padding: 0 10px; font-size: 12.5px; }
 .side-tabs { margin: 6px 6px 2px; display: flex; }

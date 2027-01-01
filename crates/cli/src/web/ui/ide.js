@@ -7,6 +7,7 @@ let current = null;
 let editor = null;
 let files = [];
 const openFolders = new Set();
+let rootOpen = true;
 let busyNow = false;
 
 /* Asking for a name: window.prompt does not work in every desktop webview. */
@@ -75,11 +76,13 @@ function drawTree() {
   const walk = (parent, depth) => {
     for (const file of children.get(parent) || []) {
       const row = element("div", "node" + (file.path === current ? " on" : "") + (file.closed ? " closed" : ""));
-      row.style.paddingInlineStart = 6 + depth * 14 + "px";
+      row.style.setProperty("--depth", depth);
       row.tabIndex = 0;
       row.title = file.path;
       const open = openFolders.has(file.path);
-      row.append(icon(file.dir ? (open ? "chevron" : "chevron-side") : "file"), element("span", "label", nameOf(file.path)));
+      if (file.dir) row.append(icon(open ? "chevron" : "chevron-side"), icon("folder"));
+      else row.append(element("span", "gap"), icon("file"));
+      row.append(element("span", "label", nameOf(file.path)));
       row.append(
         rowButton("edit", "rename", () => renameFile(file.path)),
         rowButton("trash", "delete", () => deleteFile(file.path, file.dir)),
@@ -94,7 +97,20 @@ function drawTree() {
       if (file.dir && open) walk(file.path, depth + 1);
     }
   };
-  walk("", 0);
+  // The project's own folder at the top, so it is clear where the files are.
+  if (info?.project) {
+    const root = element("div", "node root");
+    root.tabIndex = 0;
+    root.title = info.project.path;
+    root.append(icon(rootOpen ? "chevron" : "chevron-side"), icon("folder"), element("span", "label", info.project.name));
+    root.onclick = () => {
+      rootOpen = !rootOpen;
+      drawTree();
+    };
+    root.onkeydown = (e) => e.key === "Enter" && root.click();
+    tree.append(root);
+    if (rootOpen) walk("", 1);
+  }
   if (!files.length) tree.append(element("p", "hint", t("noFiles")));
 }
 
@@ -393,6 +409,7 @@ function forgetProject() {
   intelNote("");
   forgetTools();
   openFolders.clear();
+  rootOpen = true;
   projectProblems = [];
   serverProblems = [];
   consoleLines = [];

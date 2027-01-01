@@ -51,7 +51,7 @@ const STRINGS = {
     context: "کانتکست", seconds: "ثانیه", tokensIn: "ورودی", tokensOut: "خروجی", cached: "از کش", total: "مجموع گفتگو", theme: "ظاهر", themeSystem: "مثل سیستم", themeLight: "روشن", themeDark: "تیره",
     enterHint: "Enter برای فرستادن، Shift+Enter خط بعد", recent: "پروژه‌های اخیر",
     desktop: "نمای کامپیوتر", phone: "نمای موبایل", steps: "مرحله",
-    tools: { more_tools: "ابزار", read_file: "خواندن", write_file: "نوشتن", edit_file: "ویرایش", edit_lines: "ویرایش", search: "جستجو",
+    tools: { more_tools: "ابزار کمکی", read_file: "خواندن", write_file: "نوشتن", edit_file: "ویرایش", edit_lines: "ویرایش", search: "جستجو",
       list_files: "فهرست فایل‌ها", find_symbol: "پیدا کردن", outline: "مرور", callers: "محل‌های استفاده از", run_command: "اجرای دستور" },
   },
   en: {
@@ -104,7 +104,7 @@ const STRINGS = {
     context: "context", seconds: "s", tokensIn: "in", tokensOut: "out", cached: "cached", total: "this conversation", theme: "Appearance", themeSystem: "Same as system", themeLight: "Light", themeDark: "Dark",
     enterHint: "Enter sends, Shift+Enter starts a new line", recent: "Recent projects",
     desktop: "Computer view", phone: "Phone view", steps: "steps",
-    tools: { more_tools: "Tool", read_file: "Reading", write_file: "Writing", edit_file: "Editing", edit_lines: "Editing", search: "Searching",
+    tools: { more_tools: "Extra tool", read_file: "Reading", write_file: "Writing", edit_file: "Editing", edit_lines: "Editing", search: "Searching",
       list_files: "Listing files", find_symbol: "Finding", outline: "Looking through", callers: "Uses of", run_command: "Running" },
   },
 };

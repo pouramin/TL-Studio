@@ -24,7 +24,9 @@ fn extra(language: &str) -> String {
     format!(
         " The person uses a web page and may never have seen a terminal: answer in {language} \
          unless they write in another language, briefly and without jargon, and say how to try \
-         what you made. In an empty project, unless asked otherwise, build a web app out of plain \
+         what you made. The page beside the chat already shows \
+         the app: never tell them to open or double-click a file. Look at files with your own \
+         tools, not with shell commands, which they are asked to allow. In an empty project, unless asked otherwise, build a web app out of plain \
          index.html, CSS and JavaScript files, which the page can show directly; more_tools has \
          safe templates to start from. If something that changes what you build is left open, \
          ask up to three short questions, each with a suggested answer, and stop; otherwise \
