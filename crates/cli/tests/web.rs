@@ -1,0 +1,279 @@
+//! `tls web`, driven over HTTP the way the page drives it, with a scripted
+//! model behind it.
+
+use serde_json::{Value, json};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+fn call_tool(name: &str, arguments: Value) -> Value {
+    json!({"tool_calls": [{"index": 0, "id": "c1",
+        "function": {"name": name, "arguments": arguments.to_string()}}]})
+}
+
+/// Answers each request with the next of `replies`.
+fn model(replies: Vec<Value>) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/v1", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for (delta, stream) in replies.into_iter().zip(listener.incoming()) {
+            let mut stream = stream.unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut length = 0;
+            loop {
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                if let Some(v) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                    length = v.trim().parse().unwrap();
+                }
+                if line == "\r\n" || line.is_empty() {
+                    break;
+                }
+            }
+            reader.read_exact(&mut vec![0; length]).unwrap();
+            let reason = if delta.get("tool_calls").is_some() {
+                "tool_calls"
+            } else {
+                "stop"
+            };
+            let body = format!(
+                "data: {}\n\ndata: {}\n\ndata: [DONE]\n\n",
+                json!({"choices": [{"delta": delta}]}),
+                json!({"choices": [{"delta": {}, "finish_reason": reason}]})
+            );
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\n\
+                 content-length: {}\r\nconnection: close\r\n\r\n{body}",
+                body.len()
+            )
+            .unwrap();
+        }
+    });
+    url
+}
+
+struct Web {
+    child: Child,
+    address: String,
+    token: String,
+    dir: PathBuf,
+}
+
+impl Drop for Web {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+/// Status and body of one request.
+fn http(address: &str, method: &str, path: &str, headers: &str, body: &str) -> (u16, String) {
+    let mut stream = TcpStream::connect(address).unwrap();
+    let host = if headers.contains("Host:") {
+        String::new()
+    } else {
+        format!("Host: {address}\r\n")
+    };
+    write!(
+        stream,
+        "{method} {path} HTTP/1.1\r\n{host}{headers}Content-Length: {}\r\n\
+         Connection: close\r\n\r\n{body}",
+        body.len()
+    )
+    .unwrap();
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).unwrap();
+    let status = answer.split(' ').nth(1).unwrap().parse().unwrap();
+    let body = answer.split_once("\r\n\r\n").map_or("", |(_, b)| b);
+    (status, body.to_string())
+}
+
+impl Web {
+    fn start(name: &str, replies: Vec<Value>) -> Self {
+        let dir = std::env::temp_dir().join(format!("tl-web-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let project = dir.join("project");
+        std::fs::create_dir_all(&project).unwrap();
+        let url = model(replies);
+        let mut child = Command::new(env!("CARGO_BIN_EXE_tls"))
+            .args(["--root", project.to_str().unwrap(), "web", "--no-open"])
+            .args([
+                "--provider",
+                "ollama",
+                "--model",
+                "fake",
+                "--base-url",
+                &url,
+            ])
+            .env("TL_CONFIG_DIR", dir.join("config"))
+            .env("TL_NO_KEYCHAIN", "1")
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut first = String::new();
+        BufReader::new(child.stdout.take().unwrap())
+            .read_line(&mut first)
+            .unwrap();
+        let (address, token) = first
+            .trim()
+            .strip_prefix("TL Studio: http://")
+            .and_then(|rest| rest.split_once("/#"))
+            .unwrap_or_else(|| panic!("no address in {first:?}"));
+        Self {
+            child,
+            address: address.to_string(),
+            token: token.to_string(),
+            dir,
+        }
+    }
+
+    fn post(&self, path: &str, body: Value) -> (u16, Value) {
+        let headers = format!("X-TL-Token: {}\r\n", self.token);
+        let (status, body) = http(&self.address, "POST", path, &headers, &body.to_string());
+        (status, serde_json::from_str(&body).unwrap_or(Value::Null))
+    }
+
+    /// Follows the events until `wanted` is satisfied by what has been seen.
+    fn until(&self, wanted: impl Fn(&[Value], &Value) -> bool) -> (Vec<Value>, Value) {
+        let started = Instant::now();
+        let mut seen = Vec::new();
+        let mut next = json!({"epoch": 0, "after": 0, "version": 0, "ask": 0});
+        while started.elapsed() < Duration::from_secs(60) {
+            let (status, news) = self.post("/api/events", next.clone());
+            assert_eq!(status, 200);
+            seen.extend(news["events"].as_array().unwrap().iter().cloned());
+            if wanted(&seen, &news) {
+                return (seen, news);
+            }
+            next = json!({"epoch": news["epoch"], "version": news["version"],
+                "after": seen.len(), "ask": news["ask"]["id"].as_u64().unwrap_or(0)});
+        }
+        panic!("gave up waiting; saw {seen:#?}");
+    }
+
+    fn finished(&self, tasks: usize) -> Vec<Value> {
+        let ends = move |seen: &[Value]| seen.iter().filter(|e| e["t"] == "end").count();
+        self.until(|seen, news| ends(seen) == tasks && news["busy"] == false)
+            .0
+    }
+}
+
+#[test]
+fn only_the_holder_of_the_token_is_served() {
+    let web = Web::start("guard", Vec::new());
+    let token = format!("X-TL-Token: {}\r\n", web.token);
+    let status =
+        |method: &str, path: &str, headers: &str| http(&web.address, method, path, headers, "{}").0;
+    assert_eq!(status("GET", "/", ""), 200);
+    assert_eq!(status("POST", "/api/info", ""), 403);
+    assert_eq!(status("POST", "/api/info", "X-TL-Token: guess\r\n"), 403);
+    assert_eq!(status("POST", "/api/info", &token), 200);
+    // A name pointed at this machine by someone else's site.
+    let foreign = format!("Host: evil.example\r\n{token}");
+    assert_eq!(status("POST", "/api/info", &foreign), 403);
+    assert_eq!(status("GET", "/", "Host: evil.example\r\n"), 403);
+    assert_eq!(status("GET", "/../store.rs", ""), 404);
+}
+
+#[test]
+fn a_task_is_run_shown_previewed_and_taken_back() {
+    let web = Web::start(
+        "task",
+        vec![
+            call_tool(
+                "write_file",
+                json!({"path": "index.html", "content": "<h1>hi</h1>\n"}),
+            ),
+            json!({"content": "Made it."}),
+        ],
+    );
+    let (status, _) = web.post("/api/task", json!({"text": "make a page"}));
+    assert_eq!(status, 200);
+    let events = web.finished(1);
+    let of = |kind: &str| events.iter().find(|e| e["t"] == kind).unwrap();
+    assert_eq!(of("user")["text"], "make a page");
+    assert_eq!(of("tool")["detail"], "index.html");
+    assert_eq!(of("changes")["files"][0]["kind"], "added");
+    let diff = of("changes")["files"][0]["diff"].as_str().unwrap();
+    assert!(diff.contains("+<h1>hi</h1>"), "{diff}");
+    assert_eq!(of("end")["ok"], true, "{events:#?}");
+
+    let info = web.post("/api/info", json!({})).1;
+    assert_eq!(info["hasPage"], true);
+    assert_eq!(info["canUndo"], true);
+    let preview = info["previewUrl"].as_str().unwrap();
+    let preview = preview.trim_start_matches("http://").trim_end_matches('/');
+    assert_ne!(preview, web.address, "the preview is its own origin");
+    let page = http(preview, "GET", "/", "", "");
+    assert_eq!(page, (200, "<h1>hi</h1>\n".to_string()));
+    assert_eq!(http(preview, "GET", "/.tlstudio/chat.json", "", "").0, 404);
+
+    assert_eq!(web.post("/api/undo", json!({})).0, 200);
+    assert_eq!(http(preview, "GET", "/", "", "").0, 404);
+    assert_eq!(web.post("/api/redo", json!({})).0, 200);
+    assert_eq!(http(preview, "GET", "/", "", "").0, 200);
+}
+
+#[test]
+fn a_command_that_wants_the_network_waits_for_the_person() {
+    let write = if cfg!(windows) {
+        "echo yes> made.txt"
+    } else {
+        "echo yes > made.txt"
+    };
+    let run = call_tool("run_command", json!({"command": write, "network": true}));
+    let web = Web::start(
+        "ask",
+        vec![
+            run.clone(),
+            json!({"content": "Refused."}),
+            run,
+            json!({"content": "Done."}),
+        ],
+    );
+    let made = web.dir.join("project").join("made.txt");
+    for (answer, task) in [("no", 1), ("yes", 2)] {
+        assert_eq!(web.post("/api/task", json!({"text": "go"})).0, 200);
+        let (_, news) = web.until(|_, news| !news["ask"].is_null());
+        assert!(!made.exists(), "nothing runs before the answer");
+        // One task at a time.
+        assert_eq!(web.post("/api/task", json!({"text": "more"})).0, 400);
+        let id = news["ask"]["id"].as_u64().unwrap();
+        let reply = json!({"id": id, "answer": answer});
+        assert_eq!(web.post("/api/answer", reply).0, 200);
+        web.finished(task);
+        assert_eq!(made.exists(), answer == "yes", "after {answer}");
+    }
+}
+
+#[test]
+fn stop_ends_a_command_that_would_run_for_long() {
+    // Writes a file only if it is left running.
+    let slow = if cfg!(windows) {
+        "ping -n 8 127.0.0.1 >nul && echo late> late.txt"
+    } else {
+        "sleep 6 && echo late > late.txt"
+    };
+    let web = Web::start(
+        "stop",
+        vec![call_tool(
+            "run_command",
+            json!({"command": slow, "network": true}),
+        )],
+    );
+    web.post("/api/task", json!({"text": "wait"}));
+    let (_, news) = web.until(|_, news| !news["ask"].is_null());
+    let id = news["ask"]["id"].as_u64().unwrap();
+    web.post("/api/answer", json!({"id": id, "answer": "yes"}));
+    std::thread::sleep(Duration::from_secs(2));
+    assert_eq!(web.post("/api/stop", json!({})).0, 200);
+    let events = web.finished(1);
+    assert_eq!(events.last().unwrap()["reason"], "stopped", "{events:#?}");
+    std::thread::sleep(Duration::from_secs(7));
+    assert!(!web.dir.join("project").join("late.txt").exists());
+}

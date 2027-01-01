@@ -35,7 +35,7 @@ pub fn data_dir() -> Result<PathBuf, String> {
 }
 
 /// Writes a file only this user can read.
-fn write_private(path: &Path, content: &str) -> Result<(), String> {
+pub fn write_private(path: &Path, content: &str) -> Result<(), String> {
     let fail = |e: std::io::Error| format!("{}: {e}", path.display());
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(fail)?;
@@ -197,4 +197,27 @@ pub fn save_session(session: &Session) -> Result<(), String> {
     let content = json!({"provider": session.provider, "model": session.model,
                          "history": session.history});
     write_private(&session.path, &content.to_string())
+}
+
+/// What the web page remembers: language, projects opened, where new ones go.
+pub fn web_settings() -> Value {
+    let found = config_dir().map(|d| read_json(&d.join("web.json")));
+    match found {
+        Ok(value) if value.is_object() => value,
+        _ => json!({}),
+    }
+}
+
+pub fn save_web_settings(settings: &Value) -> Result<(), String> {
+    write_private(&config_dir()?.join("web.json"), &settings.to_string())
+}
+
+/// Where projects made from the web page are put, unless set otherwise.
+pub fn projects_dir() -> Result<PathBuf, String> {
+    if let Some(dir) = web_settings()["projects_dir"].as_str() {
+        return Ok(dir.into());
+    }
+    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
+        .ok_or("no home directory")?;
+    Ok(PathBuf::from(home).join("TLStudio-projects"))
 }

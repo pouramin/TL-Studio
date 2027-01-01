@@ -1,7 +1,7 @@
 //! The agent's commands: connect to a provider, then run tasks or chat.
 
 use crate::store::{self, Defaults, Session};
-use serde_json::json;
+use serde_json::{Value, json};
 use std::io::{self, BufRead, IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
 use tl_agent::anthropic_api::Claude;
@@ -9,7 +9,7 @@ use tl_agent::checkpoint::{Checkpoints, Restored};
 use tl_agent::openai_api::OpenAiCompatible;
 use tl_agent::providers::{self, Protocol, Provider};
 use tl_agent::tools::{Approve, Toolbox, specs};
-use tl_agent::{Conversation, End, Event, Limits, Outcome, run_checked};
+use tl_agent::{Conversation, End, Event, Limits, Outcome, Reply, ToolOutput, run_checked};
 
 pub const USAGE: &str = "usage:
   tls providers                     what can be connected
@@ -18,6 +18,7 @@ pub const USAGE: &str = "usage:
   tls models [provider] [filter]    models the provider offers
   tls [--root DIR] run [options] <task>
   tls [--root DIR] chat [options]   one conversation, a line at a time
+  tls [--root DIR] web [--port N] [--no-open]   work in the browser
   tls [--root DIR] check        run the project's build and tests
   tls [--root DIR] undo         take back the last task's changes
   tls [--root DIR] redo         put them back
@@ -47,13 +48,13 @@ test), and say plainly what you did not check.";
 const CANNOT_RUN: &str = " You cannot run commands here, so do not claim that the project \
 builds or passes its tests.";
 
-#[derive(Debug, Default)]
-struct Options {
+#[derive(Debug, Default, Clone)]
+pub(crate) struct Options {
     resume: bool,
-    provider: Option<String>,
-    model: Option<String>,
-    base_url: Option<String>,
-    effort: Option<String>,
+    pub provider: Option<String>,
+    pub model: Option<String>,
+    pub base_url: Option<String>,
+    pub effort: Option<String>,
     max_turns: Option<u32>,
     allow_commands: bool,
     no_sandbox: bool,
@@ -253,18 +254,57 @@ impl Screen {
 }
 
 /// Either kind of conversation.
-enum Chat {
+pub(crate) enum Chat {
     Claude(Box<Claude>),
     Compatible(Box<OpenAiCompatible>),
 }
 
-struct Setup {
-    provider: Provider,
-    model: String,
+pub(crate) struct Setup {
+    pub provider: Provider,
+    pub model: String,
     key: Option<String>,
 }
 
-fn setup(o: &Options, saved: Option<&Session>) -> Result<Setup, String> {
+impl Chat {
+    pub fn restore(&mut self, history: Value) -> Result<(), String> {
+        match self {
+            Chat::Claude(c) => c.restore(history),
+            Chat::Compatible(c) => c.restore(history),
+        }
+    }
+}
+
+impl Conversation for Chat {
+    async fn send(&mut self, on_text: &mut dyn FnMut(&str)) -> Result<Reply, String> {
+        match self {
+            Chat::Claude(c) => c.send(on_text).await,
+            Chat::Compatible(c) => c.send(on_text).await,
+        }
+    }
+
+    fn add_user(&mut self, text: &str) {
+        match self {
+            Chat::Claude(c) => c.add_user(text),
+            Chat::Compatible(c) => c.add_user(text),
+        }
+    }
+
+    fn history(&self) -> Result<Value, String> {
+        match self {
+            Chat::Claude(c) => c.history(),
+            Chat::Compatible(c) => c.history(),
+        }
+    }
+
+    fn push_results(&mut self, results: Vec<ToolOutput>) {
+        match self {
+            Chat::Claude(c) => c.push_results(results),
+            Chat::Compatible(c) => c.push_results(results),
+        }
+    }
+}
+
+pub(crate) fn setup(o: &Options, saved: Option<&Session>) -> Result<Setup, String> {
     let defaults = store::defaults();
     let id = o
         .provider
@@ -312,14 +352,24 @@ fn setup(o: &Options, saved: Option<&Session>) -> Result<Setup, String> {
     })
 }
 
-fn open_chat(o: &Options, s: &Setup, first: &str, sandboxed: bool) -> Result<Chat, String> {
+/// `askable`: whether someone can be asked before a command runs.
+pub(crate) fn open_chat(
+    o: &Options,
+    s: &Setup,
+    first: &str,
+    askable: bool,
+    extra: &str,
+) -> Result<Chat, String> {
     let mut tools = specs();
     // With nobody to ask, a command tool could only ever be refused.
-    if !sandboxed && !o.allow_commands && !io::stdin().is_terminal() {
+    if !askable {
         tools.retain(|t| t.name != "run_command");
     }
     let can_run = tools.iter().any(|t| t.name == "run_command");
-    let system = format!("{SYSTEM}{}", if can_run { CAN_RUN } else { CANNOT_RUN });
+    let system = format!(
+        "{SYSTEM}{}{extra}",
+        if can_run { CAN_RUN } else { CANNOT_RUN }
+    );
     Ok(match s.provider.protocol {
         Protocol::Anthropic => {
             let base_url = o.base_url.as_deref();
@@ -494,6 +544,23 @@ pub fn check(root: &Path, args: &[String]) -> Result<(), String> {
     }
 }
 
+pub fn web(root: Option<PathBuf>, args: &[String]) -> Result<(), String> {
+    let mut args = args.to_vec();
+    let browse = !args.iter().any(|a| a == "--no-open");
+    args.retain(|a| a != "--no-open");
+    let mut port = 0;
+    if let Some(at) = args.iter().position(|a| a == "--port") {
+        let value = args.get(at + 1).and_then(|v| v.parse().ok());
+        port = value.ok_or("--port needs a number")?;
+        args.drain(at..at + 2);
+    }
+    let o = parse(&args)?;
+    if !o.words.is_empty() || o.resume {
+        return Err(USAGE.into());
+    }
+    crate::web::start(root, o, port)?.serve(browse)
+}
+
 pub fn command(root: &Path, args: &[String], chatting: bool) -> Result<(), String> {
     let o = parse(args)?;
     let mut first = o.words.join(" ");
@@ -524,27 +591,17 @@ pub fn command(root: &Path, args: &[String], chatting: bool) -> Result<(), Strin
         runtime: runtime()?,
         stats: o.stats.clone(),
     };
-    let chat = open_chat(&o, &setup, &first, sandboxed)?;
+    let askable = sandboxed || o.allow_commands || io::stdin().is_terminal();
+    let mut chat = open_chat(&o, &setup, &first, askable, "")?;
     let history = saved.as_ref().map(|s| s.history.clone());
     let mut session = match saved {
         Some(session) => session,
         None => store::new_session(root, &setup.provider.id, &setup.model),
     };
     session.model = setup.model;
-    match chat {
-        Chat::Claude(mut chat) => {
-            if let Some(history) = history {
-                chat.restore(history)?;
-                chat.add_user(&first);
-            }
-            work.talk(chat.as_mut(), &mut session, chatting)
-        }
-        Chat::Compatible(mut chat) => {
-            if let Some(history) = history {
-                chat.restore(history)?;
-                chat.add_user(&first);
-            }
-            work.talk(chat.as_mut(), &mut session, chatting)
-        }
+    if let Some(history) = history {
+        chat.restore(history)?;
+        chat.add_user(&first);
     }
+    work.talk(&mut chat, &mut session, chatting)
 }

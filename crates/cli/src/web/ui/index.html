@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TL Studio</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header>
+  <strong class="brand">TL Studio</strong>
+  <button id="project-button" class="quiet"></button>
+  <span class="grow"></span>
+  <button id="undo" class="quiet" data-t="undo"></button>
+  <button id="redo" class="quiet" data-t="redo"></button>
+  <button id="settings-button" class="quiet" data-t="settings"></button>
+</header>
+
+<main>
+  <section id="chat">
+    <div id="log" aria-live="polite"></div>
+    <div id="ask" class="card warn" hidden>
+      <p data-t="askTitle"></p>
+      <pre id="ask-command" dir="ltr"></pre>
+      <p class="hint" id="ask-why"></p>
+      <div class="row">
+        <button id="ask-yes" data-t="allow"></button>
+        <button id="ask-always" class="quiet" data-t="allowAlways"></button>
+        <button id="ask-no" class="quiet" data-t="deny"></button>
+      </div>
+    </div>
+    <form id="composer">
+      <textarea id="task" rows="3" dir="auto"></textarea>
+      <div class="row">
+        <span id="working" class="hint" hidden></span>
+        <span class="grow"></span>
+        <button id="stop" type="button" class="quiet" data-t="stop" hidden></button>
+        <button id="send" data-t="send"></button>
+      </div>
+    </form>
+  </section>
+
+  <section id="side">
+    <nav>
+      <button id="tab-preview" class="tab on" data-t="preview"></button>
+      <button id="tab-changes" class="tab" data-t="changes"></button>
+      <span class="grow"></span>
+      <button id="dev" class="quiet" hidden></button>
+      <button id="reload" class="quiet" data-t="reload"></button>
+      <a id="open-app" class="button quiet" target="_blank" rel="noopener" data-t="openTab"></a>
+    </nav>
+    <div id="preview-pane">
+      <p id="no-preview" class="empty" data-t="noPreview"></p>
+      <iframe id="preview" title="preview" sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups" hidden></iframe>
+    </div>
+    <div id="changes-pane" hidden></div>
+  </section>
+</main>
+
+<dialog id="settings">
+  <form id="settings-form">
+    <h2 data-t="settings"></h2>
+    <label><span data-t="language"></span>
+      <select id="lang"><option value="fa">فارسی</option><option value="en">English</option></select>
+    </label>
+    <label><span data-t="service"></span><select id="provider"></select></label>
+    <label id="key-row"><span data-t="key"></span>
+      <input id="key" type="password" autocomplete="off" dir="ltr">
+      <small class="hint" id="key-hint"></small>
+    </label>
+    <label><span data-t="model"></span>
+      <input id="model" list="models" dir="ltr" autocomplete="off">
+      <datalist id="models"></datalist>
+    </label>
+    <button type="button" id="load-models" class="quiet" data-t="loadModels"></button>
+    <p id="settings-note" class="hint" role="status"></p>
+    <div class="row">
+      <span class="grow"></span>
+      <button type="button" class="quiet" data-close data-t="close"></button>
+      <button data-t="save"></button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="projects">
+  <form id="project-form">
+    <h2 data-t="projects"></h2>
+    <label><span data-t="newProject"></span>
+      <input id="project-name" dir="auto" maxlength="60">
+      <small class="hint" id="projects-dir" dir="auto"></small>
+    </label>
+    <div class="row"><button data-t="create"></button></div>
+    <div id="recent"></div>
+    <label><span data-t="openFolder"></span><input id="project-path" dir="ltr"></label>
+    <p id="project-note" class="hint" role="status"></p>
+    <div class="row">
+      <button type="button" id="open-path" class="quiet" data-t="open"></button>
+      <span class="grow"></span>
+      <button type="button" class="quiet" data-close data-t="close"></button>
+    </div>
+  </form>
+</dialog>
+
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,6 +1,7 @@
 mod agent;
 mod mcp;
 mod store;
+mod web;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -15,6 +16,7 @@ usage: tls [--root DIR] <command>
   outline <file>          list the symbols of a file
   callers <name> [depth]  what calls a function
   mcp [--edits]           serve these as MCP tools over stdio; --edits adds edit_lines
+  web                     work in the browser (also what no command does)
   run <task>, chat        work with the agent (see `run --help`)
   providers, connect, disconnect, models
   check, undo, redo       verify the project, or take back the last task";
@@ -31,11 +33,13 @@ fn main() -> ExitCode {
 
 fn run(mut args: Vec<String>) -> Result<(), String> {
     let mut root = PathBuf::from(".");
+    let mut chosen = None;
     if args.first().is_some_and(|a| a == "--root") {
         if args.len() < 2 {
             return Err(USAGE.into());
         }
         root = PathBuf::from(args.remove(1));
+        chosen = Some(root.clone());
         args.remove(0);
     }
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -68,6 +72,11 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
                 "redo" => agent::undo(&root, true)?,
                 _ => agent::command(&root, &rest, *name == "chat")?,
             }
+        }
+        [] => agent::web(chosen, &[])?,
+        ["web", rest @ ..] => {
+            let rest: Vec<String> = rest.iter().map(|a| a.to_string()).collect();
+            agent::web(chosen, &rest)?;
         }
         ["index"] => {
             let r = open()?.refresh().map_err(fail)?;

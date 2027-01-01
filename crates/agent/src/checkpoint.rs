@@ -46,6 +46,15 @@ pub struct Restored {
     pub too_large: Vec<String>,
 }
 
+/// One file that differs from a checkpoint. A side is `None` when the file is
+/// not there, and empty when it is not text.
+#[derive(Debug)]
+pub struct Change {
+    pub path: String,
+    pub before: Option<String>,
+    pub after: Option<String>,
+}
+
 pub struct Checkpoints {
     root: PathBuf,
     store: PathBuf,
@@ -140,6 +149,41 @@ impl Checkpoints {
     /// The project as it is now, without storing anything.
     pub fn state(&self) -> Result<State, String> {
         self.scan(false)
+    }
+
+    /// The files that differ from `before`, which `take` returned earlier.
+    pub fn changes(&self, before: &State) -> Result<Vec<Change>, String> {
+        let now = self.state()?;
+        let paths: BTreeSet<&String> = before.entries.keys().chain(now.entries.keys()).collect();
+        let text = |path: PathBuf| {
+            fs::read(path)
+                .ok()
+                .and_then(|bytes| String::from_utf8(bytes).ok())
+                .unwrap_or_default()
+        };
+        let mut found = Vec::new();
+        for path in paths {
+            let (old, new) = (before.entries.get(path), now.entries.get(path));
+            let file = |e: Option<&Entry>| match e {
+                Some(Entry::File { hash, .. }) => Some(hash.clone()),
+                _ => None,
+            };
+            let (old, new) = (file(old), file(new));
+            if old == new {
+                continue;
+            }
+            found.push(Change {
+                path: path.clone(),
+                before: old.map(|hash| text(self.store.join("objects").join(hash))),
+                after: new.map(|_| text(self.root.join(path))),
+            });
+        }
+        Ok(found)
+    }
+
+    /// Whether `redo` has something to put back.
+    pub fn can_redo(&self) -> bool {
+        self.store.join("redo.json").exists()
     }
 
     /// Stores the project as it is now.

@@ -607,17 +607,12 @@ impl Toolbox {
             // sockets that lead to their keychain and SSH keys.
             for (name, _) in std::env::vars_os() {
                 let name = name.to_string_lossy().into_owned();
-                if is_secret_name(&name)
-                    || matches!(
-                        name.as_str(),
-                        "SSH_AUTH_SOCK" | "DBUS_SESSION_BUS_ADDRESS" | "XDG_RUNTIME_DIR"
-                    )
-                {
+                if is_private_name(&name) {
                     command.env_remove(name);
                 }
             }
             command
-                .current_dir(folder)
+                .current_dir(plain(folder))
                 .stdin(Stdio::null())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped())
@@ -637,6 +632,7 @@ impl Toolbox {
             }
         };
         let pid = child.id();
+        let mut group = Group(pid);
         let stdout = child.stdout.take().expect("piped");
         let stderr = child.stderr.take().expect("piped");
         let (mut out, mut err) = (Vec::new(), Vec::new());
@@ -656,6 +652,7 @@ impl Toolbox {
                 (false, format!("stopped after {seconds} seconds"))
             }
         };
+        group.0 = None;
         let text = format!(
             "{status}\n{}{}",
             String::from_utf8_lossy(&out),
@@ -663,6 +660,31 @@ impl Toolbox {
         );
         Ok(Ran { success, text })
     }
+}
+
+/// Kills the command's whole process group if it is abandoned half way.
+struct Group(Option<u32>);
+
+impl Drop for Group {
+    fn drop(&mut self) {
+        if let Some(pid) = self.0 {
+            kill_group(pid);
+        }
+    }
+}
+
+/// Ends a process and everything it started.
+pub fn kill_group(pid: u32) {
+    let mut kill = if cfg!(windows) {
+        let mut c = std::process::Command::new("taskkill");
+        c.args(["/T", "/F", "/PID", &pid.to_string()]);
+        c
+    } else {
+        let mut c = std::process::Command::new("kill");
+        c.args(["-KILL", "--", &format!("-{pid}")]);
+        c
+    };
+    let _ = kill.stdout(Stdio::null()).stderr(Stdio::null()).status();
 }
 
 struct Ran {
@@ -700,6 +722,23 @@ async fn kill_tree(pid: Option<u32>) {
         .await;
 }
 
+/// A path as other programs take it: Windows' canonical form starts with
+/// `\\?\`, and `cmd` refuses to work in such a folder.
+pub fn plain(path: &Path) -> PathBuf {
+    match path.to_str().and_then(|p| p.strip_prefix(r"\\?\")) {
+        Some(rest) if !rest.starts_with("UNC") => rest.into(),
+        _ => path.into(),
+    }
+}
+
+/// Environment variables a command run for the agent does not get.
+pub fn is_private_name(name: &str) -> bool {
+    matches!(
+        name,
+        "SSH_AUTH_SOCK" | "DBUS_SESSION_BUS_ADDRESS" | "XDG_RUNTIME_DIR"
+    ) || is_secret_name(name)
+}
+
 fn is_secret_name(name: &str) -> bool {
     let name = name.to_ascii_uppercase();
     ["KEY", "TOKEN", "SECRET", "PASSWORD", "CREDENTIAL"]
@@ -708,7 +747,7 @@ fn is_secret_name(name: &str) -> bool {
 }
 
 /// Version control data, this tool's own state, and files that usually hold secrets.
-fn off_limits(relative: &Path) -> bool {
+pub fn off_limits(relative: &Path) -> bool {
     relative.components().any(|part| {
         let name = part.as_os_str().to_string_lossy().to_ascii_lowercase();
         matches!(
