@@ -89,6 +89,17 @@ fn declaration(lang: Lang, node: Node, source: &str) -> Option<(String, &'static
             return Some((text(name, source), "function"));
         }
     }
+    // A class field holding a function is a method: `request = () => {}`.
+    // TypeScript calls the field's name `name`, JavaScript `property`.
+    if matches!(node.kind(), "public_field_definition" | "field_definition") {
+        let value = node.child_by_field_name("value")?;
+        if matches!(value.kind(), "arrow_function" | "function_expression") {
+            let name = node
+                .child_by_field_name("name")
+                .or_else(|| node.child_by_field_name("property"))?;
+            return Some((text(name, source), "method"));
+        }
+    }
     None
 }
 

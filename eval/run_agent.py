@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Phase 1 exit check: the ten pilot tasks, run by our own agent against a real model.
 
-usage: run_agent.py <tls binary> <dir holding one source copy per repo> <output dir> <model>
+usage: run_agent.py <tls binary> <dir holding one source copy per repo> <output dir> <model> [task id ...]
+Naming task ids runs only those.
 The key is read from OPENROUTER_API_KEY. Each run spends that account's credit.
 The agent gets no shell. Grading is the same as in the pilots.
 """
@@ -9,6 +10,7 @@ import json, os, pathlib, re, shutil, subprocess, sys, tempfile, time
 
 tls, sources, out = (pathlib.Path(a).resolve() for a in sys.argv[1:4])
 model = sys.argv[4]
+only = set(sys.argv[5:])
 here = pathlib.Path(__file__).parent
 SUFFIX = ('\nAnswer only from this source tree. End your reply with one line holding a JSON '
           'array of bare function names, for example ["a","b"].')
@@ -55,6 +57,8 @@ def run(task, kind):
 rows = []
 for file, kind in (("tasks.json", "read"), ("tasks-edit.json", "edit")):
     for task in json.loads((here / file).read_text())["tasks"]:
+        if only and task["id"] not in only:
+            continue
         rows.append(run(task, kind))
         print(json.dumps({k: v for k, v in rows[-1].items() if k != "tools"}), flush=True)
         (out / "results.json").write_text(json.dumps(rows, indent=1))

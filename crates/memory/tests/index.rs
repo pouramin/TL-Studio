@@ -154,3 +154,13 @@ fn a_named_function_expression_is_the_caller() {
     let calls = project.index().callers("target", 1, 5).unwrap().calls;
     assert_eq!(calls[0].caller.as_deref(), Some("inner"));
 }
+
+#[test]
+fn a_class_field_holding_a_function_is_the_caller() {
+    for file in ["a.ts", "a.js"] {
+        let source = "class App {\n  request = () => {\n    target()\n  }\n}\n";
+        let project = Project::new(&[(file, source)]);
+        let calls = project.index().callers("target", 1, 5).unwrap().calls;
+        assert_eq!(calls[0].caller.as_deref(), Some("request"), "{file}");
+    }
+}

@@ -116,3 +116,36 @@ Problems the run showed, fixed after it and not yet re-measured:
 - The model tried `run_command`, which was not offered, because the system prompt still mentioned it.
 - `edit_lines` did not show the changed lines, so the model read files again to check them.
 - A daily rate limit was retried and reported as a wall of JSON.
+
+## Second run, after the daily limit reset
+
+The code had changed since the first seven runs (the fixes listed above), so this is not one clean run.
+Raw numbers: `eval/agent-results-2.json`.
+
+| task | result | turns | tokens |
+| --- | --- | --- | --- |
+| hono-merge-path | **wrong** again | 2 | 4,731 |
+| caddy-clean-path | correct | 7 | 30,157 |
+| tl-resolve-entry | correct | 8 | 35,441 |
+| tl-same-path | correct | 8 | 32,685 |
+| hono-merge-path, after one more fix | correct | 3 | 9,488 |
+
+The second wrong answer was the memory again: a class field holding a function (`request = () => {}`)
+was not indexed. Both wrong answers to this task came from such gaps.
+
+**Standing:** each of the ten tasks has now been done correctly once, across three builds. No single
+build has run all ten.
+
+### Tokens next to Claude Code
+
+Latest correct run of each task with our agent, next to the pilot means with Claude Code
+(Claude Sonnet 5.6). **Different models and different system prompts, so this is not a measure of our
+agent against theirs.**
+
+| tasks | our agent, nemotron | Claude Code, no extra tools | Claude Code with `edit_lines` |
+| --- | --- | --- | --- |
+| 5 questions | 54,534 | 133,284 | not run |
+| 5 code changes | 341,229 | 260,194 | 157,208 |
+
+One code change (`caddy-path-join`, 187,275) is more than half of our total; it ran before `edit_lines`
+showed the changed lines and was not repeated.
