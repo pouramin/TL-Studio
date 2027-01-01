@@ -49,7 +49,9 @@ claude mcp add tl-memory -- /full/path/to/tls --root /full/path/to/project mcp
 
 ابزارها: `find_symbol`، `outline`، `callers`.
 
-زبان‌ها: Rust، Python، TypeScript، TSX، JavaScript، Go.
+زبان‌ها: Rust، Python، TypeScript، TSX، JavaScript، Go، Java، PHP، C (و C# و Ruby با `--features csharp,ruby`).
+
+`tls problems` تناقض‌های بین بخش‌های پروژه را فهرست می‌کند و `tls deps PATH` وابستگی‌های یک فایل را.
 
 معماری، بودجه‌ی سبکی و طرح providerها: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)  
 نقشه‌ی راه: [docs/ROADMAP.md](docs/ROADMAP.md)
