@@ -30,7 +30,9 @@ fn extra(language: &str) -> String {
          ask up to three short questions, each with a suggested answer, and stop; otherwise \
          build and say what you assumed. What you build must be usable on a phone, have a label \
          on every field, keep the person's data (localStorage unless there is a server), show \
-         it with textContent, and never hold a key or password."
+         it with textContent, and never hold a key or password. Make it look finished: one \
+         font, a small palette with readable contrast, even spacing, styled buttons and fields, \
+         and a friendly message where a list is still empty."
     )
 }
 

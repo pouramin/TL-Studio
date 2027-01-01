@@ -27,7 +27,12 @@ const STRINGS = {
     wrongAddress: "این صفحه دیگر معتبر نیست. آدرسی را که برنامه موقع اجرا نشان می‌دهد باز کن.",
     confirmRun: "روی این کامپیوتر محیط محدودی برای اجرا نیست. این دستور با دسترسی کامل اجرا شود؟", runApp: "اجرای برنامه", stopApp: "توقف برنامه",
     offline: "ارتباط با برنامه قطع شد. اگر آن را بسته‌ای، دوباره اجرایش کن.", tokens: " توکن",
-    tools: { read_file: "خواندن", write_file: "نوشتن", edit_file: "ویرایش", edit_lines: "ویرایش", search: "جستجو",
+    welcomeTitle: "چه برنامه‌ای بسازیم؟", welcomeText: "به زبان خودت توضیح بده. من می‌سازم، بررسی می‌کنم و نشانت می‌دهم.",
+    ideas: ["یک دفترچه‌ی خرج روزانه با جمع ماهانه", "یک صفحه‌ی معرفی برای کافه با منو و نشانی", "یک فهرست کارها که بعد از بستن هم بماند"],
+    chat: "گفتگو", yourApp: "برنامه", theme: "ظاهر", themeSystem: "مثل سیستم", themeLight: "روشن", themeDark: "تیره",
+    enterHint: "Enter برای فرستادن، Shift+Enter خط بعد", recent: "پروژه‌های اخیر",
+    desktop: "نمای کامپیوتر", phone: "نمای موبایل", steps: "مرحله",
+    tools: { more_tools: "ابزار", read_file: "خواندن", write_file: "نوشتن", edit_file: "ویرایش", edit_lines: "ویرایش", search: "جستجو",
       list_files: "فهرست فایل‌ها", find_symbol: "پیدا کردن", outline: "مرور", callers: "محل‌های استفاده از", run_command: "اجرای دستور" },
   },
   en: {
@@ -56,7 +61,12 @@ const STRINGS = {
     wrongAddress: "This page is no longer valid. Open the address the program shows when it starts.",
     confirmRun: "This computer has no confinement for commands. Run this one with full access?", runApp: "Run the app", stopApp: "Stop the app",
     offline: "Lost contact with the program. If you closed it, start it again.", tokens: " tokens",
-    tools: { read_file: "Reading", write_file: "Writing", edit_file: "Editing", edit_lines: "Editing", search: "Searching",
+    welcomeTitle: "What shall we build?", welcomeText: "Say it in your own words. I build it, check it and show it to you.",
+    ideas: ["A daily expense notebook with a monthly total", "A page for a café with its menu and address", "A to-do list that is still there after closing"],
+    chat: "Chat", yourApp: "Your app", theme: "Appearance", themeSystem: "Same as system", themeLight: "Light", themeDark: "Dark",
+    enterHint: "Enter sends, Shift+Enter starts a new line", recent: "Recent projects",
+    desktop: "Computer view", phone: "Phone view", steps: "steps",
+    tools: { more_tools: "Tool", read_file: "Reading", write_file: "Writing", edit_file: "Editing", edit_lines: "Editing", search: "Searching",
       list_files: "Listing files", find_symbol: "Finding", outline: "Looking through", callers: "Uses of", run_command: "Running" },
   },
 };
@@ -101,18 +111,55 @@ function applyLanguage() {
   document.documentElement.lang = lang;
   document.documentElement.dir = lang === "fa" ? "rtl" : "ltr";
   document.querySelectorAll("[data-t]").forEach((node) => (node.textContent = t(node.dataset.t)));
+  document.querySelectorAll("[data-title]").forEach((node) => {
+    node.title = t(node.dataset.title);
+    node.setAttribute("aria-label", node.title);
+  });
   $("task").placeholder = t("placeholder");
-  $("working").textContent = t("working");
+  $("ideas").replaceChildren(
+    ...t("ideas").map((idea) => {
+      const button = element("button", "", idea);
+      button.type = "button";
+      button.onclick = () => {
+        $("task").value = idea;
+        $("task").focus();
+      };
+      return button;
+    }),
+  );
 }
+
+const dark = matchMedia("(prefers-color-scheme: dark)");
+let theme = "system";
+function applyTheme() {
+  document.documentElement.dataset.theme = theme === "system" ? (dark.matches ? "dark" : "light") : theme;
+}
+dark.addEventListener("change", applyTheme);
 
 /* The conversation */
 
+function follows(change) {
+  const view = $("scroll");
+  const atEnd = view.scrollHeight - view.scrollTop - view.clientHeight < 80;
+  change();
+  if (atEnd) view.scrollTop = view.scrollHeight;
+}
+
 function add(node) {
-  const log = $("log");
-  const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
-  log.append(node);
-  if (atEnd) log.scrollTop = log.scrollHeight;
+  follows(() => $("log").append(node));
   return node;
+}
+
+/* What the agent did on the way is kept folded, one line per run of steps. */
+function step(node) {
+  let group = $("log").lastElementChild;
+  if (!group || !group.classList.contains("steps")) {
+    group = add(element("details", "steps"));
+    group.append(element("summary"));
+  }
+  follows(() => group.append(node));
+  const count = group.children.length - 1;
+  group.firstChild.textContent = count.toLocaleString(lang) + " " + t("steps") + " · " + node.textContent;
 }
 
 const note = (text, kind = "") => add(element("div", "note " + kind, text));
@@ -151,14 +198,14 @@ function show(event) {
         answerBox = add(element("div", "msg"));
         answerBox.dir = "auto";
       }
-      answerBox.append(event.text);
-      $("log").scrollTop = $("log").scrollHeight;
+      follows(() => answerBox.append(event.text));
       break;
     case "tool": {
-      const node = note((t("tools")[event.name] || event.name) + " ");
+      const node = element("div", "note", (t("tools")[event.name] || event.name) + " ");
       const detail = element("bdi", "", event.detail);
       detail.dir = "ltr";
       node.append(detail);
+      step(node);
       break;
     }
     case "tool_error":
@@ -181,10 +228,14 @@ function show(event) {
       break;
     case "changes": {
       changes = event.files;
-      const card = element("div", "card");
+      const card = element("div", "card summary");
       card.append(element("p", "", changes.length.toLocaleString(lang) + t("filesChanged")));
-      const button = element("button", "quiet", t("seeChanges"));
-      button.onclick = () => tab("changes");
+      const button = element("button", "btn secondary", t("seeChanges"));
+      button.type = "button";
+      button.onclick = () => {
+        tab("changes");
+        view("side");
+      };
       card.append(button);
       add(card);
       showChanges();
@@ -228,22 +279,27 @@ function tryShow(event) {
 function showChanges() {
   const pane = $("changes-pane");
   pane.replaceChildren();
+  $("change-count").hidden = !changes.length;
+  $("change-count").textContent = changes.length.toLocaleString(lang);
   if (!changes.length) {
     pane.append(element("p", "empty", t("noChanges")));
     return;
   }
   for (const file of changes) {
+    const box = element("div", "file");
     const title = element("h3");
     const path = element("bdi", "", file.path);
     path.dir = "ltr";
-    title.append(path, " · " + t(file.kind));
+    title.append(path, element("small", "", t(file.kind)));
     const diff = element("pre", "diff");
     diff.dir = "ltr";
     for (const line of file.diff.split("\n")) {
+      if (line.startsWith("\\")) continue;
       const kind = line.startsWith("+") ? "add" : line.startsWith("-") ? "remove" : "";
       diff.append(element("span", kind, line || " "));
     }
-    pane.append(title, diff);
+    box.append(title, diff);
+    pane.append(box);
   }
 }
 
@@ -260,6 +316,7 @@ function reloadPreview() {
   const frame = $("preview");
   frame.hidden = !url;
   $("no-preview").hidden = !!url;
+  $("device").hidden = !url;
   $("open-app").hidden = !url;
   $("reload").hidden = !url;
   if (url) {
@@ -275,7 +332,15 @@ function tab(name) {
     $("tab-" + other).classList.toggle("on", other === name);
     $(other + "-pane").hidden = other !== name;
   }
+  $("preview-tools").hidden = name !== "preview";
 }
+
+/* On a narrow screen the conversation and the app take turns. */
+function view(name) {
+  document.body.dataset.view = name;
+  document.querySelectorAll("[data-view]:not(body)").forEach((b) => b.classList.toggle("on", b.dataset.view === name));
+}
+document.querySelectorAll("#views [data-view]").forEach((b) => (b.onclick = () => view(b.dataset.view)));
 
 /* Settings and projects */
 
@@ -284,9 +349,11 @@ async function refresh() {
   info = await api("info");
   const other = info.lang && info.lang !== lang;
   if (other) lang = info.lang;
+  theme = info.theme || "system";
+  applyTheme();
   applyLanguage();
   if (other) draw();
-  $("project-button").textContent = info.project ? info.project.name : t("choose");
+  $("project-name-label").textContent = info.project ? info.project.name : t("choose");
   $("undo").disabled = !info.canUndo || info.busy;
   $("redo").disabled = !info.canRedo || info.busy;
   $("publish").hidden = !info.canPublish;
@@ -316,11 +383,35 @@ function providerChosen() {
   $("key").value = "";
   $("key-hint").textContent = t(provider.connected ? "keySaved" : "keyNeeded");
   $("model").value = (provider.id === info.provider && info.model) || provider.model || "";
-  $("models").replaceChildren();
+  showModels([]);
 }
+
+function showModels(models) {
+  const typed = $("model").dataset.filter || "";
+  const list = $("models");
+  list.replaceChildren(
+    ...models
+      .filter((m) => m.toLowerCase().includes(typed))
+      .slice(0, 200)
+      .map((m) => {
+        const button = element("button", "", m);
+        button.type = "button";
+        button.onclick = () => {
+          $("model").value = m;
+          list.hidden = true;
+        };
+        return button;
+      }),
+  );
+  list.hidden = !list.children.length;
+}
+let models = [];
 
 function openSettings() {
   $("lang").value = lang;
+  $("theme").value = theme;
+  delete $("model").dataset.filter;
+  models = [];
   $("settings-note").textContent = "";
   fillProviders();
   $("settings").showModal();
@@ -329,16 +420,19 @@ function openSettings() {
 function openProjects() {
   $("project-note").textContent = "";
   $("project-name").value = "";
-  $("projects-dir").textContent = t("madeIn") + (info.projectsDir || "");
+  const where = element("bdi", "", info.projectsDir || "");
+  where.dir = "ltr";
+  $("projects-dir").replaceChildren(t("madeIn"), where);
   $("recent").replaceChildren(
     ...info.projects.map((p) => {
-      const button = element("button", "quiet", p.name);
+      const button = element("button", "btn secondary", p.name);
       button.type = "button";
       button.title = p.path;
       button.onclick = () => openProject({ path: p.path });
       return button;
     }),
   );
+  $("recent-block").hidden = !info.projects.length;
   $("projects").showModal();
 }
 
@@ -424,13 +518,29 @@ $("lang").onchange = async () => {
 $("load-models").onclick = async () => {
   $("settings-note").textContent = t("loading");
   try {
-    const { models } = await api("models", { provider: $("provider").value, key: $("key").value });
-    $("models").replaceChildren(...models.map((m) => new Option(m, m)));
+    ({ models } = await api("models", { provider: $("provider").value, key: $("key").value }));
+    delete $("model").dataset.filter;
+    showModels(models);
     $("settings-note").textContent = models.length.toLocaleString(lang) + t("modelsFound");
   } catch (error) {
     $("settings-note").textContent = error.message;
   }
 };
+$("model").oninput = () => {
+  $("model").dataset.filter = $("model").value.trim().toLowerCase();
+  showModels(models);
+};
+$("theme").onchange = async () => {
+  theme = $("theme").value;
+  applyTheme();
+  await api("settings", { theme }).catch(failed);
+};
+for (const button of document.querySelectorAll("[data-device]")) {
+  button.onclick = () => {
+    document.querySelectorAll("[data-device]").forEach((b) => b.classList.toggle("on", b === button));
+    $("preview-pane").classList.toggle("phone", button.dataset.device === "phone");
+  };
+}
 $("settings-form").onsubmit = async (e) => {
   e.preventDefault();
   $("settings-note").textContent = t("loading");
@@ -495,6 +605,7 @@ async function follow() {
 }
 
 (async () => {
+  applyTheme();
   applyLanguage();
   try {
     await refresh();

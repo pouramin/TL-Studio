@@ -24,6 +24,9 @@ use tokio::sync::Notify;
 const PAGE: &str = include_str!("ui/index.html");
 const SCRIPT: &str = include_str!("ui/app.js");
 const STYLE: &str = include_str!("ui/app.css");
+const FONT: &[u8] = include_bytes!("ui/vazirmatn.woff2");
+/// The font's licence asks to travel with it, so the program carries both.
+const FONT_LICENCE: &str = include_str!("ui/vazirmatn-OFL.txt");
 const MAX_BODY: u64 = 1_000_000;
 const POLL: Duration = Duration::from_secs(20);
 /// Events kept in the project, so the conversation is there next time.
@@ -271,6 +274,7 @@ fn info(shared: &Shared, preview_port: u16) -> Value {
         .and_then(|d| d.url.lock().expect("not poisoned").clone());
     json!({
         "lang": store::web_settings()["lang"],
+        "theme": store::web_settings()["theme"],
         "project": project.as_deref().map(|p| {
             let path = p.to_string_lossy().into_owned();
             json!({"name": folder_name(&path), "path": path})
@@ -419,12 +423,21 @@ fn act(shared: &Arc<Shared>, preview_port: u16, path: &str, body: Value) -> Resu
             return Ok(json!({"models": list_models(&provider, key.as_deref())?}));
         }
         "/api/settings" => {
-            let lang = text("lang");
-            if lang != "fa" && lang != "en" {
-                return Err("unknown language".into());
-            }
             let mut settings = store::web_settings();
-            settings["lang"] = lang.into();
+            let allowed: [(&str, &[&str]); 2] = [
+                ("lang", &["fa", "en"]),
+                ("theme", &["system", "light", "dark"]),
+            ];
+            for (name, values) in allowed {
+                let value = text(name);
+                if value.is_empty() {
+                    continue;
+                }
+                if !values.contains(&value.as_str()) {
+                    return Err(format!("unknown {name}"));
+                }
+                settings[name] = value.into();
+            }
             store::save_web_settings(&settings)?;
             shared.touch();
         }
@@ -488,15 +501,17 @@ fn answer(shared: &Arc<Shared>, ports: (u16, u16), mut request: Request) {
     };
     if *request.method() == Method::Get {
         let file = match path.as_str() {
-            "/" => Some((PAGE, "index.html")),
-            "/app.js" => Some((SCRIPT, "app.js")),
-            "/app.css" => Some((STYLE, "app.css")),
+            "/" => Some((PAGE.as_bytes(), "index.html")),
+            "/app.js" => Some((SCRIPT.as_bytes(), "app.js")),
+            "/app.css" => Some((STYLE.as_bytes(), "app.css")),
+            "/vazirmatn.woff2" => Some((FONT, "font.woff2")),
+            "/vazirmatn-OFL.txt" => Some((FONT_LICENCE.as_bytes(), "licence.txt")),
             _ => None,
         };
         return match file {
             Some((content, name)) => {
                 let kind = tl_agent::site::content_type(name);
-                send(request, 200, kind, content.as_bytes().to_vec());
+                send(request, 200, kind, content.to_vec());
             }
             None => send(request, 404, "text/plain", Vec::new()),
         };
