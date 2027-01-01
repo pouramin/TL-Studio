@@ -7,6 +7,7 @@ use crate::templates;
 use crate::tools::Toolbox;
 use serde_json::{Value, json};
 use std::collections::HashMap;
+use tl_memory::render;
 
 pub const NAME: &str = "more_tools";
 
@@ -34,6 +35,17 @@ fn builtins() -> Vec<Builtin> {
             description: "Open the web app in a browser and list errors, accessibility and \
                           safety problems.",
             parameters: json!({}),
+        },
+        Builtin {
+            name: "find_problems",
+            description: "Contradictions across the project: imports of nothing, missing \
+                          elements, requests no route answers, unknown tables and columns.",
+            parameters: json!({}),
+        },
+        Builtin {
+            name: "dependencies",
+            description: "What a file imports and which files import it.",
+            parameters: json!({"path": "file, relative to the project"}),
         },
         Builtin {
             name: "new_from_template",
@@ -134,6 +146,14 @@ impl Toolbox {
                 Some(checked) => Ok(checked.output),
                 None => Err("This project has no page that can be opened as it is.".into()),
             },
+            "find_problems" => Ok(render::problems(&tl_memory::problems(self.root()))),
+            "dependencies" => {
+                let path = text("path").replace('\\', "/");
+                Ok(render::dependencies(&tl_memory::dependencies(
+                    self.root(),
+                    path.trim_start_matches("./"),
+                )))
+            }
             "new_from_template" => {
                 templates::create(self.root(), &text("template"), &text("language"))
             }

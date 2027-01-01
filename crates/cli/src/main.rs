@@ -18,6 +18,8 @@ usage: tls [--root DIR] <command>
   mcp [--edits]           serve these as MCP tools over stdio; --edits adds edit_lines
   web                     work in the browser (also what no command does)
   publish [FILE.zip]      pack the web app for a hosting service
+  problems                contradictions between parts of the project
+  deps PATH               what a file imports, and who imports it
   run <task>, chat        work with the agent (see `run --help`)
   providers, connect, disconnect, models
   check, undo, redo       verify the project, or take back the last task";
@@ -83,6 +85,14 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
             let rest: Vec<String> = rest.iter().map(|a| a.to_string()).collect();
             agent::web(chosen, &rest)?;
         }
+        ["problems"] => {
+            print!("{}", render::problems(&tl_memory::problems(&root)));
+        }
+        ["deps", path] => {
+            let path = path.replace('\\', "/");
+            let found = tl_memory::dependencies(&root, path.trim_start_matches("./"));
+            print!("{}", render::dependencies(&found));
+        }
         ["index"] => {
             let r = open()?.refresh().map_err(fail)?;
             println!(
@@ -109,6 +119,10 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
             };
             let result = fresh()?.callers(name, depth, 100).map_err(fail)?;
             print!("{}", render::callers(name, &result));
+            print!(
+                "{}",
+                render::mentions(&tl_memory::mentions(&root, name, 15))
+            );
         }
         ["mcp", flags @ ..] => {
             let editor = match flags {

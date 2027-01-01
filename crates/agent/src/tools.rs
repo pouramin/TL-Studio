@@ -12,6 +12,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
+use std::collections::HashSet;
 use std::fmt::Write;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
@@ -45,6 +46,16 @@ pub struct Toolbox {
     /// Whether the web app, if there is one, is opened and examined.
     web_audit: bool,
     pub(crate) catalog: catalog::Catalog,
+    /// The contradictions that were there before the task, if they are to be
+    /// checked: only new ones are its doing.
+    known_problems: Option<HashSet<ProblemKey>>,
+}
+
+/// A contradiction without its line, which editing elsewhere moves.
+type ProblemKey = (String, &'static str, String);
+
+fn problem_key(p: &tl_memory::Problem) -> ProblemKey {
+    (p.path.clone(), p.kind, p.message.clone())
 }
 
 /// How one check went.
@@ -60,6 +71,8 @@ pub struct Checked {
 
 /// The name the browser check reports under.
 pub const BROWSER_CHECK: &str = "browser check";
+pub const CONSISTENCY_CHECK: &str = "consistency check";
+const MAX_MENTIONS: usize = 15;
 
 pub fn specs() -> Vec<ToolSpec> {
     fn spec(
@@ -239,6 +252,7 @@ impl Toolbox {
                 servers: catalog::default_servers(),
                 ..Default::default()
             },
+            known_problems: None,
         })
     }
 
@@ -270,6 +284,28 @@ impl Toolbox {
         (self.approve)(what)
     }
 
+    /// Notes the contradictions there are now, so that `check` also reports
+    /// any that appear later.
+    pub fn remember_problems(&mut self) {
+        let now = tl_memory::problems(&self.root);
+        self.known_problems = Some(now.iter().map(problem_key).collect());
+    }
+
+    fn new_problems(&self) -> Option<Checked> {
+        let known = self.known_problems.as_ref()?;
+        let mut new = tl_memory::problems(&self.root);
+        new.retain(|p| !known.contains(&problem_key(p)));
+        Some(Checked {
+            label: CONSISTENCY_CHECK.into(),
+            passed: new.is_empty(),
+            output: format!(
+                "Parts of the project now disagree. If one is intended, say why.\n{}",
+                render::problems(&new)
+            ),
+            ran: true,
+        })
+    }
+
     /// Also examine the web app when checking, if the project holds one.
     pub fn use_web_audit(&mut self) {
         self.web_audit = true;
@@ -277,7 +313,9 @@ impl Toolbox {
 
     /// Whether `check` would have anything to do.
     pub fn has_checks(&self) -> bool {
-        !self.checks.is_empty() || (self.web_audit && site::site_root(&self.root).is_some())
+        !self.checks.is_empty()
+            || self.known_problems.is_some()
+            || (self.web_audit && site::site_root(&self.root).is_some())
     }
 
     /// Runs the browser check now, whether or not it is part of `check`.
@@ -357,6 +395,7 @@ impl Toolbox {
                 },
             });
         }
+        all.extend(self.new_problems());
         // After the others, so that it sees what the build just made.
         if self.web_audit
             && let Some(checked) = self.audit().await
@@ -420,7 +459,8 @@ impl Toolbox {
                 self.index.refresh().map_err(fail)?;
                 let depth = a.depth.unwrap_or(1).clamp(1, MAX_DEPTH);
                 let found = self.index.callers(&a.name, depth, MAX_HITS).map_err(fail)?;
-                Ok(render::callers(&a.name, &found))
+                let mentions = tl_memory::mentions(&self.root, &a.name, MAX_MENTIONS);
+                Ok(render::callers(&a.name, &found) + &render::mentions(&mentions))
             }
             "search" => self.search(arg(input)?),
             "list_files" => self.list(arg(input)?),

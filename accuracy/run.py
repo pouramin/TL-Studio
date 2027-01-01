@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Compare what the index says with each language's own parser, on real projects.
 
-usage: run.py <tls binary>
-Needs python3, node (after `npm ci` in ts/), go and cargo. The projects in
+usage: run.py <tls binary built with --features ruby>
+Needs python3, node (after `npm ci` in ts/), go, cargo, java, php, composer and ruby. The projects in
 corpus.json are downloaded into work/ at fixed commits.
 
 For every call the reference parser finds, the index should have a call of that
@@ -29,23 +29,51 @@ def fetch(name, url, commit):
         sh("git", "init", "-q", cwd=repo)
         sh("git", "fetch", "-q", "--depth", "1", url, commit, cwd=repo)
         sh("git", "checkout", "-q", "FETCH_HEAD", cwd=repo)
-        # Minified files are not source a person or an agent edits.
-        for path in repo.rglob("*"):
-            if path.suffix in TS and path.is_file() and not path.is_symlink():
-                if any(len(line) > 2000 for line in path.read_text(errors="ignore").splitlines()):
-                    path.unlink()
+        strip_minified(repo)
         (repo / ".fetched").touch()
     return repo
 
 
+def strip_minified(repo):
+    """Minified files are not source a person or an agent edits."""
+    for path in repo.rglob("*"):
+        if path.suffix in TS and path.is_file() and not path.is_symlink():
+            if any(len(line) > 2000 for line in path.read_text(errors="ignore").splitlines()):
+                path.unlink()
+
+
+def false_alarms(tls, repos):
+    """`tls problems` on working projects. Whatever it says that has not been
+    read and found true (problems.json) is counted as a false alarm."""
+    known = json.loads((HERE / "problems.json").read_text())
+    alarms = []
+    for name, repo in repos.items():
+        # Nothing may be missing, or imports of it would rightly be reported.
+        sh("git", "checkout", "-q", ".", cwd=repo)
+        found = subprocess.run([tls, "--root", repo, "problems"], check=True,
+                               capture_output=True, text=True).stdout.splitlines()
+        strip_minified(repo)
+        found = [f for f in found if f != "No contradictions found."]
+        print(f"{name}: {len(found)} contradictions, {len(known.get(name, []))} known true")
+        alarms += [f"{name}: {f}" for f in found if f not in known.get(name, [])]
+    print(f"false alarms: {len(alarms)}")
+    for alarm in alarms:
+        print("  ", alarm)
+    return not alarms
+
+
 def build_oracles():
     sh("cargo", "build", "-q", "--release", cwd=HERE / "rust")
+    sh("composer", "install", "-q", cwd=HERE / "php")
     sh("go", "build", "-o", HERE / "oracle-go", ".", cwd=HERE / "go")
     return (
         ("Python", (".py",), ["python3", "-I", HERE / "oracle.py"]),
         ("TypeScript/JavaScript", TS, ["node", HERE / "ts" / "oracle.js"]),
         ("Go", (".go",), [HERE / "oracle-go"]),
         ("Rust", (".rs",), [HERE / "rust" / "target" / "release" / "oracle"]),
+        ("Java", (".java",), ["java", HERE / "java" / "Oracle.java"]),
+        ("PHP", (".php",), ["php", HERE / "php" / "oracle.php"]),
+        ("Ruby", (".rb",), ["ruby", HERE / "oracle.rb"]),
     )
 
 
@@ -97,8 +125,10 @@ def main():
     oracles = build_oracles()
     totals = collections.defaultdict(collections.Counter)
     examples = collections.defaultdict(list)
+    repos = {}
     for name, (url, commit) in corpus.items():
-        compare(fetch(name, url, commit), tls, oracles, totals, examples)
+        repos[name] = fetch(name, url, commit)
+        compare(repos[name], tls, oracles, totals, examples)
     # This project's own code as well.
     own = WORK / "tl-studio"
     shutil.rmtree(own, ignore_errors=True)
@@ -116,6 +146,8 @@ def main():
                 print(f"    {len(found):6} {why}, e.g. " + " | ".join(found[:3]))
         if total["calls"] < floor["calls"] or right < floor["right"] or extra > floor["extra"]:
             failed.append(language)
+    if not false_alarms(tls, repos):
+        failed.append("contradictions")
     if failed:
         sys.exit(f"below the floor: {', '.join(failed)}")
 

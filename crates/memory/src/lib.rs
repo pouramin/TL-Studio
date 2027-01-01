@@ -8,7 +8,10 @@
 //! more than one definition.
 
 mod lang;
+mod links;
 mod parse;
+mod problems;
+mod project;
 pub mod render;
 
 use ignore::WalkBuilder;
@@ -20,6 +23,8 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 pub use lang::Lang;
+pub use links::Dependencies;
+pub use problems::Problem;
 
 const SCHEMA_VERSION: i32 = 6;
 const MAX_FILE_BYTES: u64 = 1024 * 1024;
@@ -94,6 +99,21 @@ pub struct Callers {
     pub truncated: bool,
     /// Files that mention the name but were not fully parsed.
     pub unsure: Vec<String>,
+}
+
+/// Places where parts of the project disagree. Reads the files as they are.
+pub fn problems(root: &Path) -> Vec<Problem> {
+    problems::find(&project::Project::read(root))
+}
+
+/// What the file at `path` (relative, with `/`) imports, and who imports it.
+pub fn dependencies(root: &Path, path: &str) -> Dependencies {
+    links::dependencies(&project::Project::read(root), path)
+}
+
+/// Lines where `name` is used other than by calling or declaring it.
+pub fn mentions(root: &Path, name: &str, limit: usize) -> Vec<(String, usize, String)> {
+    links::mentions(&project::Project::read(root), name, limit)
 }
 
 pub struct Index {

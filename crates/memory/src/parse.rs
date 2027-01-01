@@ -148,7 +148,15 @@ fn macro_inside(node: Node, source: &str) -> Option<Range> {
 
 fn declaration(lang: Lang, node: Node, source: &str) -> Option<(String, &'static str)> {
     if let Some(kind) = lang.symbol_kind(node.kind()) {
-        let name = node.child_by_field_name("name")?;
+        let name = match lang {
+            Lang::C => c_name(node)?,
+            _ => node.child_by_field_name("name")?,
+        };
+        // `class A::B` declares `B`.
+        let name = match name.kind() {
+            "scope_resolution" => name.child_by_field_name("name")?,
+            _ => name,
+        };
         return Some((text(name, source), kind));
     }
     // A function given a name by what holds it (JavaScript/TypeScript):
@@ -178,6 +186,22 @@ fn declaration(lang: Lang, node: Node, source: &str) -> Option<(String, &'static
     Some((name.trim_matches(['"', '\'']).to_string(), kind))
 }
 
+/// The name in a C declaration, which may be wrapped: `static int *f(void)`.
+fn c_name(node: Node) -> Option<Node> {
+    if matches!(node.kind(), "struct_specifier" | "enum_specifier") {
+        // `struct s x;` only uses the type.
+        node.child_by_field_name("body")?;
+        return node.child_by_field_name("name");
+    }
+    let mut at = node.child_by_field_name("declarator")?;
+    while !at.kind().ends_with("identifier") {
+        at = at
+            .child_by_field_name("declarator")
+            .or_else(|| at.named_child(0))?;
+    }
+    Some(at)
+}
+
 /// The line holding the called name, which in a chain is not where the call starts.
 fn name_row(lang: Lang, node: Node) -> usize {
     callee(lang, node).unwrap_or(node).start_position().row
@@ -186,13 +210,70 @@ fn name_row(lang: Lang, node: Node) -> usize {
 /// The last identifier of the called expression: `a.b::c()` calls `c`.
 fn callee_name(lang: Lang, node: Node, source: &str) -> Option<String> {
     let target = callee(lang, node)?;
-    target
-        .kind()
-        .ends_with("identifier")
+    let kind = target.kind();
+    let named = kind.ends_with("identifier")
+        || (lang == Lang::Php && kind == "name")
+        || (lang == Lang::Ruby && kind == "constant");
+    // Written like functions, but part of the language.
+    let construct = |name: &str| {
+        lang == Lang::Php
+            && ["isset", "empty", "exit", "die", "eval", "list", "unset"]
+                .iter()
+                .any(|c| name.eq_ignore_ascii_case(c))
+    };
+    named
         .then(|| text(target, source))
+        .filter(|name| !construct(name))
+}
+
+/// The last name inside a type or path: `a.b.List<String>` names `List`.
+fn last_name(mut node: Node) -> Node {
+    loop {
+        let inner = match node.kind() {
+            "generic_type" => node.named_child(0),
+            "generic_name" => node.named_child(0),
+            "scoped_type_identifier" => node.named_child(node.named_child_count() as u32 - 1),
+            "qualified_name" => node
+                .child_by_field_name("name")
+                .or_else(|| node.named_child(node.named_child_count() as u32 - 1)),
+            "member_access_expression" | "member_binding_expression" => {
+                node.child_by_field_name("name")
+            }
+            "conditional_access_expression" => {
+                node.named_child(node.named_child_count() as u32 - 1)
+            }
+            _ => None,
+        };
+        match inner {
+            Some(inner) => node = inner,
+            None => return node,
+        }
+    }
 }
 
 fn callee(lang: Lang, node: Node) -> Option<Node> {
+    match (lang, node.kind()) {
+        (Lang::Java, "method_invocation") => return node.child_by_field_name("name"),
+        (Lang::Java | Lang::CSharp, "object_creation_expression") => {
+            return node.child_by_field_name("type").map(last_name);
+        }
+        (Lang::CSharp, "invocation_expression") => {
+            return node.child_by_field_name("function").map(last_name);
+        }
+        (Lang::Php, "object_creation_expression") => {
+            let mut cursor = node.walk();
+            let name = node
+                .named_children(&mut cursor)
+                .find(|c| matches!(c.kind(), "name" | "qualified_name"));
+            return name.map(last_name);
+        }
+        (Lang::Php, "function_call_expression") => {
+            return node.child_by_field_name("function").map(last_name);
+        }
+        (Lang::Php, _) => return node.child_by_field_name("name"),
+        (Lang::Ruby, _) => return node.child_by_field_name("method"),
+        _ => {}
+    }
     let mut target = if node.kind() == "type_conversion_expression" {
         // Only the generic form looks like a call: `[]byte(x)` is not one.
         let generic = node.child_by_field_name("type")?;

@@ -5,5 +5,8 @@
   "caddy": ["https://github.com/caddyserver/caddy", "6c9ec773b6abd5a3b3a83c4e948c0a44b512193e"],
   "tokio": ["https://github.com/tokio-rs/tokio", "be8ee45b3fc2d107174e586141b1cb12c93e2ddf"],
   "serde_json": ["https://github.com/serde-rs/json", "10102c49bfd95e5b8d42a6c0b9530b1732a6fea8"],
-  "syn": ["https://github.com/dtolnay/syn", "0e4bc64fe1e07a574b6f3133927a27991fd40c2e"]
+  "syn": ["https://github.com/dtolnay/syn", "0e4bc64fe1e07a574b6f3133927a27991fd40c2e"],
+  "gson": ["https://github.com/google/gson", "e44a74aa314719656369f5f6773fe0d358f8a8cd"],
+  "guzzle": ["https://github.com/guzzle/guzzle", "69dc6662a952afe802faaf64798b6c3da5697fda"],
+  "sinatra": ["https://github.com/sinatra/sinatra", "2e3f79139154b8bfdaad7ad516f35dcb0e70446a"]
 }

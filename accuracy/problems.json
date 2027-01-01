@@ -1,0 +1,5 @@
+{
+  "hono": [
+    "benchmarks/query-param/src/bench.mts:2: imports `getQueryStrings` from `src/utils/url.ts`, which has no such name"
+  ]
+}

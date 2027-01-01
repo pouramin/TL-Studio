@@ -76,3 +76,40 @@ pub fn callers(name: &str, result: &Callers) -> String {
     }
     out
 }
+
+/// Lines that name `name` without calling it; a rename must change them too.
+pub fn mentions(found: &[(String, usize, String)]) -> String {
+    let mut out = String::new();
+    if !found.is_empty() {
+        out.push_str("Also named here, without a call (passed on, imported, exported):\n");
+        for (path, line, text) in found {
+            out.push_str(&format!("{path}:{line}: {text}\n"));
+        }
+    }
+    out
+}
+
+pub fn problems(found: &[crate::Problem]) -> String {
+    if found.is_empty() {
+        return "No contradictions found.\n".into();
+    }
+    found
+        .iter()
+        .map(|p| format!("{}:{}: {}\n", p.path, p.line, p.message))
+        .collect()
+}
+
+pub fn dependencies(found: &crate::Dependencies) -> String {
+    let mut out = String::from("Imports:\n");
+    for (line, spec, file) in &found.imports {
+        match file {
+            Some(file) => out.push_str(&format!("  {line}: {spec} -> {file}\n")),
+            None => out.push_str(&format!("  {line}: {spec}\n")),
+        }
+    }
+    out.push_str("Imported by:\n");
+    for (path, line) in &found.imported_by {
+        out.push_str(&format!("  {path}:{line}\n"));
+    }
+    out
+}

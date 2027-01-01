@@ -22,7 +22,7 @@ const STRINGS = {
     undone: "کار قبلی برگردانده شد.", redone: "دوباره اعمال شد.", allowed: "اجازه داده شد: ", denied: "اجازه داده نشد: ",
     publish: "انتشار", publishSteps: "فایل site.zip دانلود شد. برای گذاشتن برنامه روی اینترنت، آن را در صفحه‌ی زیر رها کنید.",
     publishPublic: "هر چه در این فایل است برای همه دیده می‌شود. اطلاعاتی که در مرورگر خود ذخیره کرده‌اید داخل آن نیست.",
-    browserCheck: "بررسی در مرورگر",
+    browserCheck: "بررسی در مرورگر", consistency: "هماهنگی بخش‌ها",
     noChanges: "در این گفتگو هنوز فایلی تغییر نکرده.",
     wrongAddress: "این صفحه دیگر معتبر نیست. آدرسی را که برنامه موقع اجرا نشان می‌دهد باز کن.",
     confirmRun: "روی این کامپیوتر محیط محدودی برای اجرا نیست. این دستور با دسترسی کامل اجرا شود؟", runApp: "اجرای برنامه", stopApp: "توقف برنامه",
@@ -51,7 +51,7 @@ const STRINGS = {
     undone: "The last task was taken back.", redone: "Put back again.", allowed: "Allowed: ", denied: "Not allowed: ",
     publish: "Publish", publishSteps: "site.zip was downloaded. To put the app online, drop it on the page below.",
     publishPublic: "Everything in the file will be public. What you saved in your own browser is not in it.",
-    browserCheck: "browser check",
+    browserCheck: "browser check", consistency: "parts agree",
     noChanges: "No file has changed in this conversation yet.",
     wrongAddress: "This page is no longer valid. Open the address the program shows when it starts.",
     confirmRun: "This computer has no confinement for commands. Run this one with full access?", runApp: "Run the app", stopApp: "Stop the app",
@@ -169,8 +169,8 @@ function show(event) {
       break;
     case "check": {
       const node = note(t(event.passed ? "passed" : "failed"), event.passed ? "good" : "bad");
-      const known = event.label === "browser check";
-      const label = element("bdi", "", known ? t("browserCheck") : event.label);
+      const known = { "browser check": "browserCheck", "consistency check": "consistency" }[event.label];
+      const label = element("bdi", "", known ? t(known) : event.label);
       if (!known) label.dir = "ltr";
       node.append(label);
       if (!event.passed) withDetails(node, event.output);

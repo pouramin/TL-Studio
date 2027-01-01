@@ -21,6 +21,8 @@ jobs:
         env:
           # The browser check is tested against the runner's Chrome.
           TL_REQUIRE_BROWSER: 1
+      # The languages left out of the default build.
+      - run: cargo test --locked -p tl-memory --all-features
       - run: cargo build --locked --release
   accuracy:
     # The index against each language's own parser, on real projects.
@@ -37,5 +39,5 @@ jobs:
       - run: rustup toolchain install stable --profile minimal
       - run: npm ci
         working-directory: accuracy/ts
-      - run: cargo build --locked --release
+      - run: cargo build --locked --release --features ruby
       - run: python3 accuracy/run.py target/release/tls

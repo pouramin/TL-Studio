@@ -406,6 +406,7 @@ impl Work {
         // unnoticed.
         self.tools.set_checks(Vec::new());
         self.tools.detect_checks();
+        self.tools.remember_problems();
         let (checkpoint, before) = self.checkpoints.take()?;
         let checkpoints = &self.checkpoints;
         let mut changed = || checkpoints.state().map_or(true, |now| now != before);

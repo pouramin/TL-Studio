@@ -27,3 +27,8 @@ keyring = { version = "3", default-features = false, features = ["async-secret-s
 [[bin]]
 name = "tls"
 path = "src/main.rs"
+
+[features]
+# Languages whose grammars are too large for the default build.
+csharp = ["tl-memory/csharp"]
+ruby = ["tl-memory/ruby"]

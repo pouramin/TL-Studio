@@ -123,6 +123,7 @@ pub(super) fn run(shared: &Arc<Shared>, root: &Path, text: &str) -> Result<(), S
     tools.use_web_audit();
     tools.set_servers(store::tool_servers()?);
     tools.detect_checks();
+    tools.remember_problems();
     let checkpoints = Checkpoints::new(root, &store::data_dir()?)?;
     let (checkpoint, before) = checkpoints.take()?;
     let mut changed = || checkpoints.state().map_or(true, |now| now != before);

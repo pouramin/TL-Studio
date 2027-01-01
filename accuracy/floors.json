@@ -2,5 +2,8 @@
   "Python": {"calls": 7000, "right": 99.9, "extra": 0.1},
   "TypeScript/JavaScript": {"calls": 78000, "right": 99.9, "extra": 0.1},
   "Go": {"calls": 35000, "right": 99.9, "extra": 0.1},
-  "Rust": {"calls": 59000, "right": 99.6, "extra": 0.2}
+  "Rust": {"calls": 59000, "right": 99.6, "extra": 0.2},
+  "Java": {"calls": 23000, "right": 99.9, "extra": 0.1},
+  "PHP": {"calls": 24000, "right": 99.9, "extra": 0.1},
+  "Ruby": {"calls": 13000, "right": 99.7, "extra": 0.2}
 }

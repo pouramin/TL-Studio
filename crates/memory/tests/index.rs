@@ -65,6 +65,25 @@ fn every_supported_language_yields_symbols_and_calls() {
             "a.js",
             "function target() {}\nclass C { user() { this.target(); } }\n",
         ),
+        (
+            "A.java",
+            "class A { void target() {} void user() { target(); } }\n",
+        ),
+        (
+            "a.php",
+            "<?php\nfunction target() {}\nfunction user() { target(); isset($x); }\n",
+        ),
+        (
+            "a.c",
+            "void target(void) {}\nint *user(void) { target(); return 0; }\n",
+        ),
+        #[cfg(feature = "csharp")]
+        (
+            "A.cs",
+            "class A { void target() {} void user() { target(); } }\n",
+        ),
+        #[cfg(feature = "ruby")]
+        ("a.rb", "def target\nend\ndef user\n  target()\nend\n"),
     ];
     for (file, body) in cases {
         let project = Project::new(&[(file, body)]);
