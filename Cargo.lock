@@ -1324,6 +1324,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "landlock"
+version = "0.4.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "03795bb5dba9d001e861618f7301289e3ad0bb146d0a8192ff5fd8b06d069087"
+dependencies = [
+ "enumflags2",
+ "libc",
+ "thiserror",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2369,7 +2380,9 @@ name = "tl-agent"
 version = "0.0.1"
 dependencies = [
  "anthropic",
+ "blake3",
  "ignore",
+ "landlock",
  "regex",
  "reqwest",
  "serde",

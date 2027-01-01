@@ -29,6 +29,11 @@ fn config_dir() -> Result<PathBuf, String> {
         .ok_or_else(|| "no home directory for settings".into())
 }
 
+/// Where checkpoints go: data, not settings, but beside them is simplest.
+pub fn data_dir() -> Result<PathBuf, String> {
+    config_dir()
+}
+
 /// Writes a file only this user can read.
 fn write_private(path: &Path, content: &str) -> Result<(), String> {
     let fail = |e: std::io::Error| format!("{}: {e}", path.display());

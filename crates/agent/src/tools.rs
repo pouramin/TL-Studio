@@ -1,7 +1,8 @@
 //! What the model can do in a project. Every path is kept inside the project,
 //! and commands run only when the person allows them.
 
-use crate::{ToolCall, ToolOutput, ToolSpec};
+use crate::checks::{self, Check};
+use crate::{ToolCall, ToolOutput, ToolSpec, sandbox};
 use ignore::WalkBuilder;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -33,6 +34,21 @@ pub struct Toolbox {
     root: PathBuf,
     index: Index,
     approve: Approve,
+    /// Commands run confined, and then without asking unless they want the network.
+    sandboxed: bool,
+    /// What must pass before a task that changed files counts as done.
+    checks: Vec<Check>,
+}
+
+/// How one check went.
+#[derive(Debug, Clone)]
+pub struct Checked {
+    pub label: String,
+    pub passed: bool,
+    /// The end of what it printed, or why it did not run.
+    pub output: String,
+    /// `false` when the person did not let it run.
+    pub ran: bool,
 }
 
 pub fn specs() -> Vec<ToolSpec> {
@@ -113,9 +129,10 @@ pub fn specs() -> Vec<ToolSpec> {
         ),
         spec(
             "run_command",
-            "Run a shell command in the project, for example to build or test. \
-             The person may refuse.",
-            json!({"command": text}),
+            "Run a shell command in the project, for example to build or test. It may run in a \
+             sandbox without network; set network to true only when it needs it (installing \
+             packages), and the person is then asked. The person may refuse.",
+            json!({"command": text, "network": {"type": "boolean"}}),
             &["command"],
         ),
     ]
@@ -174,6 +191,8 @@ struct FileContent {
 #[derive(Deserialize)]
 struct CommandArg {
     command: String,
+    #[serde(default)]
+    network: bool,
 }
 
 fn arg<T: DeserializeOwned>(input: Value) -> Result<T, String> {
@@ -192,7 +211,102 @@ impl Toolbox {
             root,
             index,
             approve,
+            sandboxed: false,
+            checks: Vec::new(),
         })
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// Confines commands, where this system can. Returns whether it can.
+    pub fn use_sandbox(&mut self) -> bool {
+        self.sandboxed = sandbox::available(&self.root);
+        self.sandboxed
+    }
+
+    /// Replaces the checks; by default there are none.
+    pub fn set_checks(&mut self, checks: Vec<Check>) {
+        self.checks = checks;
+    }
+
+    pub fn checks(&self) -> &[Check] {
+        &self.checks
+    }
+
+    /// Runs every check. In the sandbox they get no network at first; a failed
+    /// one is tried again with it only if the person agrees.
+    pub async fn check(&mut self) -> Vec<Checked> {
+        let mut all = Vec::new();
+        for check in self.checks.clone() {
+            let folder = self.root.join(&check.folder);
+            let label = check.label();
+            let first = if self.sandboxed {
+                Some(self.execute(&check.command, &folder, Some(false)).await)
+            } else if (self.approve)(&label) {
+                Some(self.execute(&check.command, &folder, None).await)
+            } else {
+                None
+            };
+            let mut offline = self.sandboxed;
+            let last = match first {
+                Some(Ok(Ran { success: false, .. }))
+                    if self.sandboxed
+                        && (self.approve)(&format!("{label} (again, with network)")) =>
+                {
+                    offline = false;
+                    Some(self.execute(&check.command, &folder, Some(true)).await)
+                }
+                other => other,
+            };
+            all.push(match last {
+                Some(Ok(ran)) => Checked {
+                    label,
+                    passed: ran.success,
+                    output: match offline && !ran.success {
+                        // Or the model "fixes" code that is not broken.
+                        true => format!(
+                            "{}(Run in a sandbox without network. If this failed only because \
+                             a connection was blocked, say so and do not change the code.)\n",
+                            ran.text
+                        ),
+                        false => ran.text,
+                    },
+                    ran: true,
+                },
+                Some(Err(why)) => Checked {
+                    label,
+                    passed: false,
+                    output: why,
+                    ran: true,
+                },
+                None => Checked {
+                    label,
+                    passed: false,
+                    output: "the person did not allow it".into(),
+                    ran: false,
+                },
+            });
+        }
+        all
+    }
+
+    /// The checks the project declares now, added to the ones from before.
+    pub fn detect_checks(&mut self) -> Vec<String> {
+        let mut changed = Vec::new();
+        for found in checks::detect(&self.root) {
+            match self
+                .checks
+                .iter()
+                .find(|c| c.folder == found.folder && c.command == found.command)
+            {
+                Some(known) if known.meaning != found.meaning => changed.push(found.label()),
+                Some(_) => {}
+                None => self.checks.push(found),
+            }
+        }
+        changed
     }
 
     /// `edit_lines` on its own, for callers outside the agent loop.
@@ -460,33 +574,68 @@ impl Toolbox {
     }
 
     async fn command(&mut self, a: CommandArg) -> Result<String, String> {
-        if !(self.approve)(&a.command) {
-            return Err("The person did not allow this command.".into());
-        }
-        let mut command = if cfg!(windows) {
-            let mut c = Command::new("cmd");
-            c.args(["/C", &a.command]);
-            c
+        let root = self.root.clone();
+        let confined = if self.sandboxed && !a.network {
+            Some(false)
         } else {
-            let mut c = Command::new("sh");
-            c.args(["-c", &a.command]);
-            c
-        };
-        // Commands have no use for the person's model keys.
-        for (name, _) in std::env::vars_os() {
-            if is_secret_name(&name.to_string_lossy()) {
-                command.env_remove(name);
+            let shown = match a.network {
+                true => format!("{} (with network)", a.command),
+                false => a.command.clone(),
+            };
+            if !(self.approve)(&shown) {
+                return Err("The person did not allow this command.".into());
             }
-        }
-        command
-            .current_dir(&self.root)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .kill_on_drop(true);
-        #[cfg(unix)]
-        command.process_group(0);
-        let mut child = command.spawn().map_err(fail)?;
+            self.sandboxed.then_some(a.network)
+        };
+        Ok(self.execute(&a.command, &root, confined).await?.text)
+    }
+
+    /// Runs a shell command. `confined` is `Some(network)` for the sandbox.
+    async fn execute(
+        &self,
+        line: &str,
+        folder: &Path,
+        confined: Option<bool>,
+    ) -> Result<Ran, String> {
+        let (shell, flag) = if cfg!(windows) {
+            ("cmd", "/C")
+        } else {
+            ("sh", "-c")
+        };
+        let prepare = |command: &mut Command| {
+            // Commands have no use for the person's model keys, nor for the
+            // sockets that lead to their keychain and SSH keys.
+            for (name, _) in std::env::vars_os() {
+                let name = name.to_string_lossy().into_owned();
+                if is_secret_name(&name)
+                    || matches!(
+                        name.as_str(),
+                        "SSH_AUTH_SOCK" | "DBUS_SESSION_BUS_ADDRESS" | "XDG_RUNTIME_DIR"
+                    )
+                {
+                    command.env_remove(name);
+                }
+            }
+            command
+                .current_dir(folder)
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .kill_on_drop(true);
+            #[cfg(unix)]
+            command.process_group(0);
+        };
+        let mut child = match confined {
+            Some(network) => {
+                sandbox::spawn(shell, &[flag, line], &self.root, network, prepare).map_err(fail)?
+            }
+            None => {
+                let mut command = Command::new(shell);
+                command.args([flag, line]);
+                prepare(&mut command);
+                command.spawn().map_err(fail)?
+            }
+        };
         let pid = child.id();
         let stdout = child.stdout.take().expect("piped");
         let stderr = child.stderr.take().expect("piped");
@@ -495,20 +644,30 @@ impl Toolbox {
             tokio::join!(tail(stdout, &mut out), tail(stderr, &mut err), child.wait()).2
         })
         .await;
-        let status = match finished {
-            Ok(status) => status.map_err(fail)?.to_string(),
+        let (success, status) = match finished {
+            Ok(status) => {
+                let status = status.map_err(fail)?;
+                (status.success(), status.to_string())
+            }
             Err(_) => {
                 kill_tree(pid).await;
                 let _ = child.kill().await;
-                format!("stopped after {} seconds", COMMAND_TIMEOUT.as_secs())
+                let seconds = COMMAND_TIMEOUT.as_secs();
+                (false, format!("stopped after {seconds} seconds"))
             }
         };
-        Ok(format!(
+        let text = format!(
             "{status}\n{}{}",
             String::from_utf8_lossy(&out),
             String::from_utf8_lossy(&err)
-        ))
+        );
+        Ok(Ran { success, text })
     }
+}
+
+struct Ran {
+    success: bool,
+    text: String,
 }
 
 /// Keeps only the end of a stream, where errors and summaries are.

@@ -5,10 +5,11 @@ use serde_json::json;
 use std::io::{self, BufRead, IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
 use tl_agent::anthropic_api::Claude;
+use tl_agent::checkpoint::{Checkpoints, Restored};
 use tl_agent::openai_api::OpenAiCompatible;
 use tl_agent::providers::{self, Protocol, Provider};
 use tl_agent::tools::{Approve, Toolbox, specs};
-use tl_agent::{Conversation, End, Event, Limits, Outcome, run};
+use tl_agent::{Conversation, End, Event, Limits, Outcome, run_checked};
 
 pub const USAGE: &str = "usage:
   tls providers                     what can be connected
@@ -17,6 +18,9 @@ pub const USAGE: &str = "usage:
   tls models [provider] [filter]    models the provider offers
   tls [--root DIR] run [options] <task>
   tls [--root DIR] chat [options]   one conversation, a line at a time
+  tls [--root DIR] check        run the project's build and tests
+  tls [--root DIR] undo         take back the last task's changes
+  tls [--root DIR] redo         put them back
 options:
   --continue            go on with the last conversation in this project
   --provider ID         default: the connected one
@@ -24,7 +28,9 @@ options:
   --base-url URL        another server; its key, if any, is read from TL_API_KEY
   --effort low|medium|high|xhigh|max   anthropic only (default: medium)
   --max-turns N         default: 40
-  --allow-commands      run commands without asking
+  --allow-commands      never ask: commands may use the network, and run even
+                        where there is no sandbox
+  --no-sandbox          do not confine commands; each one is then asked for
   --stats FILE          write tokens, turns and tools as JSON";
 
 const SYSTEM: &str = "You are the coding agent of TL Studio, working in one project. \
@@ -50,6 +56,7 @@ struct Options {
     effort: Option<String>,
     max_turns: Option<u32>,
     allow_commands: bool,
+    no_sandbox: bool,
     stats: Option<PathBuf>,
     words: Vec<String>,
 }
@@ -67,6 +74,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
             "--effort" => o.effort = Some(value()?),
             "--max-turns" => o.max_turns = Some(value()?.parse().map_err(|_| USAGE)?),
             "--allow-commands" => o.allow_commands = true,
+            "--no-sandbox" => o.no_sandbox = true,
             "--stats" => o.stats = Some(value()?.into()),
             flag if flag.starts_with("--") => return Err(USAGE.into()),
             word => o.words.push(word.to_string()),
@@ -232,6 +240,14 @@ impl Screen {
                 eprintln!("! {}", printable(&short));
             }
             Event::Result(_) => {}
+            Event::Checking => {
+                self.end_line();
+                eprintln!("Checking the project...");
+            }
+            Event::Checked(check) => {
+                let mark = if check.passed { "passed" } else { "FAILED" };
+                eprintln!("  {mark}: {}", printable(&check.label));
+            }
         }
     }
 }
@@ -296,10 +312,10 @@ fn setup(o: &Options, saved: Option<&Session>) -> Result<Setup, String> {
     })
 }
 
-fn open_chat(o: &Options, s: &Setup, first: &str) -> Result<Chat, String> {
+fn open_chat(o: &Options, s: &Setup, first: &str, sandboxed: bool) -> Result<Chat, String> {
     let mut tools = specs();
     // With nobody to ask, a command tool could only ever be refused.
-    if !o.allow_commands && !io::stdin().is_terminal() {
+    if !sandboxed && !o.allow_commands && !io::stdin().is_terminal() {
         tools.retain(|t| t.name != "run_command");
     }
     let can_run = tools.iter().any(|t| t.name == "run_command");
@@ -329,18 +345,33 @@ struct Work {
     screen: Screen,
     runtime: tokio::runtime::Runtime,
     stats: Option<PathBuf>,
+    checkpoints: Checkpoints,
 }
 
 impl Work {
     /// One request of the person, to its end. The conversation is saved even
     /// when it fails, so it can be continued.
     fn turn(&mut self, chat: &mut impl Conversation, session: &mut Session) -> Result<(), String> {
-        let outcome = self
-            .runtime
-            .block_on(run(chat, &mut self.tools, self.limits, |event| {
-                self.screen.show(event)
-            }));
+        // The checks as they stand before the task, so it cannot redefine them
+        // unnoticed.
+        self.tools.set_checks(Vec::new());
+        self.tools.detect_checks();
+        let (checkpoint, before) = self.checkpoints.take()?;
+        let checkpoints = &self.checkpoints;
+        let mut changed = || checkpoints.state().map_or(true, |now| now != before);
+        let outcome = self.runtime.block_on(run_checked(
+            chat,
+            &mut self.tools,
+            self.limits,
+            &mut changed,
+            |event| self.screen.show(event),
+        ));
         self.screen.end_line();
+        if changed() {
+            eprintln!("To take these changes back: tls undo");
+        } else {
+            self.checkpoints.forget(&checkpoint);
+        }
         session.history = chat.history()?;
         store::save_session(session)?;
         let outcome: Outcome = outcome?;
@@ -411,6 +442,58 @@ fn next_line() -> Result<Option<String>, String> {
     }
 }
 
+fn checkpoints(root: &Path) -> Result<Checkpoints, String> {
+    Checkpoints::new(root, &store::data_dir()?)
+}
+
+fn report(done: Restored) {
+    println!("{} files restored, {} removed.", done.written, done.removed);
+    if !done.too_large.is_empty() {
+        println!(
+            "Too large to be copied, so left as they are: {}",
+            done.too_large.join(", ")
+        );
+    }
+}
+
+pub fn undo(root: &Path, redo: bool) -> Result<(), String> {
+    let checkpoints = checkpoints(root)?;
+    report(if redo {
+        checkpoints.redo()?
+    } else {
+        checkpoints.undo()?
+    });
+    Ok(())
+}
+
+pub fn check(root: &Path, args: &[String]) -> Result<(), String> {
+    let o = parse(args)?;
+    let mut tools = Toolbox::open(root, approve(o.allow_commands))?;
+    if !o.no_sandbox {
+        tools.use_sandbox();
+    }
+    tools.detect_checks();
+    if tools.checks().is_empty() {
+        println!("No build or test command was found for this project.");
+        return Ok(());
+    }
+    let results = runtime()?.block_on(tools.check());
+    for r in &results {
+        println!(
+            "{}: {}",
+            if r.passed { "passed" } else { "FAILED" },
+            r.label
+        );
+        if !r.passed {
+            println!("{}", r.output);
+        }
+    }
+    match results.iter().all(|r| r.passed) {
+        true => Ok(()),
+        false => Err("Some checks failed.".into()),
+    }
+}
+
 pub fn command(root: &Path, args: &[String], chatting: bool) -> Result<(), String> {
     let o = parse(args)?;
     let mut first = o.words.join(" ");
@@ -425,8 +508,14 @@ pub fn command(root: &Path, args: &[String], chatting: bool) -> Result<(), Strin
     }
     let saved = o.resume.then(|| store::last_session(root)).transpose()?;
     let setup = setup(&o, saved.as_ref())?;
+    let mut tools = Toolbox::open(root, approve(o.allow_commands))?;
+    let sandboxed = !o.no_sandbox && tools.use_sandbox();
+    if !sandboxed {
+        eprintln!("No sandbox: every command and check needs your permission.");
+    }
     let mut work = Work {
-        tools: Toolbox::open(root, approve(o.allow_commands))?,
+        tools,
+        checkpoints: checkpoints(root)?,
         limits: Limits {
             turns: o.max_turns.unwrap_or(Limits::default().turns),
             ..Limits::default()
@@ -435,7 +524,7 @@ pub fn command(root: &Path, args: &[String], chatting: bool) -> Result<(), Strin
         runtime: runtime()?,
         stats: o.stats.clone(),
     };
-    let chat = open_chat(&o, &setup, &first)?;
+    let chat = open_chat(&o, &setup, &first, sandboxed)?;
     let history = saved.as_ref().map(|s| s.history.clone());
     let mut session = match saved {
         Some(session) => session,

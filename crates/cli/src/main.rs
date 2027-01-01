@@ -16,7 +16,8 @@ usage: tls [--root DIR] <command>
   callers <name> [depth]  what calls a function
   mcp [--edits]           serve these as MCP tools over stdio; --edits adds edit_lines
   run <task>, chat        work with the agent (see `run --help`)
-  providers, connect, disconnect, models";
+  providers, connect, disconnect, models
+  check, undo, redo       verify the project, or take back the last task";
 
 fn main() -> ExitCode {
     match run(std::env::args().skip(1).collect()) {
@@ -48,7 +49,8 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
 
     match args.as_slice() {
         [
-            name @ ("run" | "chat" | "connect" | "disconnect" | "models" | "providers"),
+            name @ ("run" | "chat" | "connect" | "disconnect" | "models" | "providers" | "check"
+            | "undo" | "redo"),
             rest @ ..,
         ] => {
             let rest: Vec<String> = rest.iter().map(|a| a.to_string()).collect();
@@ -61,6 +63,9 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
                 "disconnect" => agent::disconnect(&rest)?,
                 "models" => agent::models(&rest)?,
                 "providers" => agent::providers(),
+                "check" => agent::check(&root, &rest)?,
+                "undo" => agent::undo(&root, false)?,
+                "redo" => agent::undo(&root, true)?,
                 _ => agent::command(&root, &rest, *name == "chat")?,
             }
         }

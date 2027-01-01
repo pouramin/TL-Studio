@@ -2,8 +2,11 @@
 //! sends the results back, until the model answers or a limit is reached.
 
 pub mod anthropic_api;
+pub mod checkpoint;
+pub mod checks;
 pub mod openai_api;
 pub mod providers;
+pub mod sandbox;
 pub mod tools;
 
 use serde_json::Value;
@@ -108,6 +111,9 @@ pub enum Event<'a> {
     Text(&'a str),
     Call(&'a ToolCall),
     Result(&'a ToolOutput),
+    /// The checks are about to run.
+    Checking,
+    Checked(&'a tools::Checked),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -121,6 +127,77 @@ pub struct Outcome {
     pub end: End,
     pub turns: u32,
     pub usage: Usage,
+}
+
+/// How often the model is sent back to fix what a check found.
+const FIX_ROUNDS: u32 = 3;
+
+/// Decides whether the project changed since the task began.
+pub type Changed<'a> = &'a mut dyn FnMut() -> bool;
+
+/// Runs the conversation, and does not call it done while a check fails.
+/// `changed` says whether the task altered the project; without a change there
+/// is nothing to check.
+pub async fn run_checked(
+    conversation: &mut impl Conversation,
+    tools: &mut tools::Toolbox,
+    limits: Limits,
+    changed: Changed<'_>,
+    mut on_event: impl FnMut(Event),
+) -> Result<Outcome, String> {
+    let mut left = limits;
+    let mut total = Outcome {
+        end: End::Done,
+        turns: 0,
+        usage: Usage::default(),
+    };
+    for round in 0.. {
+        let outcome = run(conversation, tools, left, &mut on_event).await?;
+        total.turns += outcome.turns;
+        total.usage.add(outcome.usage);
+        left.turns = left.turns.saturating_sub(outcome.turns);
+        left.tokens = left.tokens.saturating_sub(outcome.usage.total());
+        total.end = outcome.end;
+        if total.end != End::Done || !changed() {
+            break;
+        }
+        let weakened = tools.detect_checks();
+        if tools.checks().is_empty() {
+            break;
+        }
+        on_event(Event::Checking);
+        let results = tools.check().await;
+        results.iter().for_each(|r| on_event(Event::Checked(r)));
+        let failed: Vec<&tools::Checked> = results.iter().filter(|r| !r.passed).collect();
+        if failed.is_empty() {
+            if !weakened.is_empty() {
+                total.end = End::Stopped(format!(
+                    "the checks pass, but this task changed what they run: {}",
+                    weakened.join(", ")
+                ));
+            }
+            break;
+        }
+        let names: Vec<&str> = failed.iter().map(|r| r.label.as_str()).collect();
+        if failed.iter().any(|r| !r.ran) {
+            total.end = End::Stopped(format!("changed but not verified: {}", names.join(", ")));
+            break;
+        }
+        if round == FIX_ROUNDS || left.turns == 0 {
+            total.end = End::Stopped(format!("still failing: {}", names.join(", ")));
+            break;
+        }
+        let mut report = String::from(
+            "The project does not pass its checks, so the task is not done. Fix the cause \
+             without removing or weakening tests or checks. If a failure has nothing to do \
+             with your change, say so plainly.\n",
+        );
+        for r in failed {
+            report.push_str(&format!("\n$ {}\n{}\n", r.label, r.output));
+        }
+        conversation.add_user(&report);
+    }
+    Ok(total)
 }
 
 /// Runs the conversation to its end.
