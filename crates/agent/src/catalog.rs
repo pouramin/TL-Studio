@@ -48,6 +48,12 @@ fn builtins() -> Vec<Builtin> {
             parameters: json!({"path": "file, relative to the project"}),
         },
         Builtin {
+            name: "diagnostics",
+            description: "Type and syntax errors in one file, as an editor shows them \
+                          (JavaScript, TypeScript, Python, Go).",
+            parameters: json!({"path": "file, relative to the project"}),
+        },
+        Builtin {
             name: "new_from_template",
             description: "In an empty project, start a web app from a safe template.",
             parameters: json!({"template": templates::ABOUT, "language": "fa or en"}),
@@ -154,6 +160,7 @@ impl Toolbox {
                     path.trim_start_matches("./"),
                 )))
             }
+            "diagnostics" => self.diagnostics(&text("path")).await,
             "new_from_template" => {
                 templates::create(self.root(), &text("template"), &text("language"))
             }

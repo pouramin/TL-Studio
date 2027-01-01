@@ -6,6 +6,7 @@ pub mod audit;
 pub mod catalog;
 pub mod checkpoint;
 pub mod checks;
+pub mod lsp;
 pub mod mcp;
 pub mod openai_api;
 pub mod providers;

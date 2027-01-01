@@ -4,6 +4,7 @@
 use crate::audit;
 use crate::catalog;
 use crate::checks::{self, Check};
+use crate::lsp;
 use crate::mcp;
 use crate::site;
 use crate::{ToolCall, ToolOutput, ToolSpec, sandbox};
@@ -278,6 +279,40 @@ impl Toolbox {
     /// Replaces the outside tool servers the model can ask for.
     pub fn set_servers(&mut self, servers: Vec<mcp::Server>) {
         self.catalog.servers = servers;
+    }
+
+    /// Errors in one file from an installed language server, which is run the
+    /// way commands are: confined where possible, and asked about where not.
+    pub(crate) async fn diagnostics(&mut self, path: &str) -> Result<String, String> {
+        let file = fs::canonicalize(self.root.join(path)).map_err(|e| format!("{path}: {e}"))?;
+        let relative = file
+            .strip_prefix(&self.root)
+            .map_err(|_| "that file is outside the project")?
+            .to_string_lossy()
+            .replace('\\', "/");
+        if off_limits(Path::new(&relative)) {
+            return Err(format!("{path} may not be read"));
+        }
+        let server = lsp::server_for(&relative)
+            .ok_or("no language server is used for this kind of file; run the checks instead")?;
+        let program = lsp::installed(server.command).ok_or_else(|| {
+            format!(
+                "{} is not installed. The person can install it with: {}",
+                server.command, server.install
+            )
+        })?;
+        if !self.sandboxed && !self.ask(&format!("start language server: {}", server.command)) {
+            return Err("The person did not allow the language server.".into());
+        }
+        lsp::diagnostics(
+            &program,
+            server.args,
+            server.language,
+            &self.root,
+            &relative,
+            self.sandboxed,
+        )
+        .await
     }
 
     pub(crate) fn ask(&mut self, what: &str) -> bool {

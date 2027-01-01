@@ -19,6 +19,8 @@ const TOOLS: &[&str] = &[
     ".pyenv",
     ".local/bin",
     ".local/lib",
+    ".local/share/uv",
+    ".local/share/pipx",
     ".bun",
     ".deno",
     ".gitconfig",
