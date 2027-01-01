@@ -163,7 +163,7 @@ nav { display: flex; align-items: center; gap: 8px; height: 56px; flex: none; pa
 #meter-context { display: flex; align-items: center; gap: 8px; }
 #meter-bar { flex: 1; max-width: 160px; height: 6px; accent-color: var(--accent); }
 
-#code-pane { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(150px, 230px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); margin: 0 16px 12px; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--surface); }
+#code-pane { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(180px, 270px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); margin: 0 16px 12px; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--surface); }
 #explorer { display: flex; flex-direction: column; min-height: 0; border-inline-end: 1px solid var(--line); }
 #tree { flex: 1; overflow: auto; padding: 4px 0; font-size: 13px; }
 #tree > .hint { padding: 8px; }
@@ -179,6 +179,41 @@ nav { display: flex; align-items: center; gap: 8px; height: 56px; flex: none; pa
 .row-button .icon { width: 15px; height: 15px; opacity: 1; }
 .tool-row { display: flex; align-items: center; gap: 6px; padding: 4px 8px; flex: none; min-width: 0; border-bottom: 1px solid var(--line); }
 .btn.small { height: 28px; padding: 0 10px; font-size: 12.5px; }
+.side-tabs { margin: 6px 6px 2px; display: flex; }
+.side-tabs .tab { flex: 1; justify-content: center; padding-inline: 6px; font-size: 12.5px; }
+.side-view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.side-form { display: flex; flex-direction: column; gap: 6px; padding: 6px 8px; flex: none; }
+.side-form input:not([type="checkbox"]), .side-form textarea, .side-form select { min-width: 0; font-size: 12.5px; padding-block: 4px; }
+.side-form textarea { resize: vertical; }
+#git-branch { flex: 1; padding-inline: 28px; text-overflow: ellipsis; }
+.flags { gap: 4px; direction: ltr; }
+.flags label { display: inline-flex; cursor: pointer; }
+.flags input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.flags span { font-family: ui-monospace, Consolas, monospace; font-size: 12px; padding: 1px 7px; border: 1px solid var(--line); border-radius: 6px; color: var(--soft); }
+.flags input:checked + span { background: var(--tint); color: var(--text); border-color: var(--accent); }
+.flags input:focus-visible + span { outline: 2px solid var(--accent); }
+.side-list { flex: 1; min-height: 0; overflow: auto; font-size: 12.5px; }
+#search-note { padding-inline: 8px; flex: none; }
+.found-file summary { display: flex; align-items: center; gap: 6px; padding: 2px 8px; cursor: pointer; font-weight: 600; white-space: nowrap; overflow: hidden; }
+.found { display: flex; gap: 6px; width: 100%; border: 0; background: transparent; color: var(--text); font: inherit; font-family: ui-monospace, Consolas, monospace; font-size: 12px; text-align: left; padding: 1px 8px 1px 18px; cursor: pointer; white-space: pre; overflow: hidden; }
+.found:hover, .commit:hover { background: var(--sunken); }
+.found .where { color: var(--soft); min-width: 2.5em; }
+.found mark { background: color-mix(in srgb, var(--warn) 35%, transparent); color: inherit; }
+#git-body h3 { font-size: 12.5px; margin: 10px 8px 2px; }
+#git-files > .tool-row { padding-inline: 8px; }
+#git-files .node { padding-inline: 8px; }
+#git-files .label, .commit small { direction: ltr; }
+.code-letter { font-family: ui-monospace, Consolas, monospace; font-weight: 700; width: 1.2em; flex: none; }
+.code-letter.good { color: var(--good); }
+.code-letter.bad { color: var(--bad); }
+.code-letter.warn { color: var(--warn); }
+.commit { display: flex; flex-direction: column; width: 100%; border: 0; background: transparent; color: var(--text); font: inherit; text-align: start; padding: 3px 8px; cursor: pointer; }
+.commit small { color: var(--soft); text-align: start; }
+#diff { width: min(900px, 94vw); }
+#diff-text { max-height: 70vh; overflow: auto; font-size: 12px; white-space: pre; text-align: left; }
+#places { width: min(700px, 94vw); }
+.cm-hover { max-width: 520px; max-height: 260px; overflow: auto; padding: 6px 10px; white-space: pre-wrap; font-family: ui-monospace, Consolas, monospace; font-size: 12px; direction: ltr; text-align: left; }
+#intel-note { max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #workbench, #editor-box { display: flex; flex-direction: column; min-height: 0; min-width: 0; flex: 1; }
 .tab-strip { display: flex; overflow-x: auto; flex: none; gap: 2px; min-width: 0; }
 #file-tabs { border-bottom: 1px solid var(--line); background: var(--sunken); }

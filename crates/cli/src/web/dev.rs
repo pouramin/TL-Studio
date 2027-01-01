@@ -103,6 +103,8 @@ fn spawn(root: &Path, line: &str) -> std::io::Result<Child> {
                 command.env_remove(name);
             }
         }
+        #[cfg(windows)]
+        command.creation_flags(tl_agent::tools::NO_WINDOW);
         #[cfg(unix)]
         command.process_group(0);
     };

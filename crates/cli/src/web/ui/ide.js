@@ -146,8 +146,91 @@ function ensureEditor() {
   return editor;
 }
 
+/* What the editor knows about the code */
+
+const serverFor = new Map(); // path -> the language server answering for it
+const refused = new Set();
+let starting = false;
+const trail = []; // where the person jumped from
+
+function intelFor(path) {
+  const ask_ = async (action, at) => {
+    // A server still starting would only queue these up.
+    if (starting) return {};
+    try {
+      return await api("intel/" + action, { path, ...at });
+    } catch {
+      return {};
+    }
+  };
+  return {
+    complete: async (at) => (await ask_("complete", at)).items || [],
+    hover: async (at) => (await ask_("hover", at)).text || "",
+    definition: async (at) => {
+      const places = (await ask_("definition", at)).places || [];
+      if (!places.length) return intelNote(t("noDefinition"));
+      if (places.length > 1) return showPlaces(at.word, places);
+      jump(places[0].path, places[0].line, places[0].column);
+    },
+    usages: (word) => searchFor(word, { word: true, case: true }),
+    back: () => {
+      const from = trail.pop();
+      if (from) openFile(from.path, from.line, from.column);
+      return true;
+    },
+  };
+}
+
+function jump(path, line, column) {
+  if (current && editor) {
+    const head = editor.state.selection.main.head;
+    const at = editor.state.doc.lineAt(head);
+    trail.push({ path: current, line: at.number, column: head - at.from + 1 });
+    if (trail.length > 50) trail.shift();
+  }
+  openFile(path, line, column);
+}
+
+function intelNote(text, title = "") {
+  $("intel-note").textContent = text;
+  $("intel-note").title = title;
+}
+
+// Says what is answering for this file, and starts it if the person agrees.
+async function openIntel(path) {
+  const buffer = buffers.get(path);
+  if (!buffer || starting) return;
+  intelNote("");
+  const open = () => api("intel/open", { path, content: buffer.saved });
+  try {
+    starting = true;
+    intelNote(t("loading"));
+    let answer = await open();
+    if (answer.ask && !refused.has(answer.ask)) {
+      if (await ask(t("confirmServer"), answer.ask)) {
+        await api("intel/allow", { command: answer.ask });
+        answer = await open();
+      } else {
+        refused.add(answer.ask);
+      }
+    }
+    if (answer.server) serverFor.set(path, answer.server);
+    else serverFor.delete(path);
+    if (path !== current) return intelNote("");
+    if (answer.server) intelNote("✓ " + answer.server, t("serverOn"));
+    else if (answer.install) intelNote(t("serverHint"), answer.install);
+    else intelNote("");
+  } catch {
+    intelNote("");
+  } finally {
+    starting = false;
+  }
+  if (serverFor.has(path)) checkSoon(path, 0);
+}
+
 function makeState(path, content) {
   return TL.state(path, content, {
+    intel: intelFor(path),
     readOnly: busyNow,
     save: () => save(),
     changed: (state) => {
@@ -183,6 +266,7 @@ async function openFile(path, line, column) {
     }
     editor.focus();
     checkSoon(path, 0);
+    openIntel(path);
   } catch (error) {
     failed(error);
   }
@@ -213,6 +297,7 @@ function drawFileTabs() {
       show_buffer(path);
       drawTree();
       checkSoon(path, 0);
+      openIntel(path);
     };
     item.append(name, rowButton("close", "close", () => closeFile(path)));
     bar.append(item);
@@ -267,6 +352,7 @@ async function saveCurrent() {
     drawFileTabs();
     if (!info.dev.url) reloadPreview();
     loadProblems();
+    toolsStale();
   } catch (error) {
     failed(error);
   }
@@ -301,6 +387,11 @@ function editorBusy(busy) {
 function forgetProject() {
   buffers.clear();
   fileErrors.clear();
+  serverFor.clear();
+  refused.clear();
+  trail.length = 0;
+  intelNote("");
+  forgetTools();
   openFolders.clear();
   projectProblems = [];
   serverProblems = [];
@@ -346,6 +437,19 @@ async function checkBuffer(path) {
   }
   // The person typed on while we asked.
   if (path !== current || editor.state.doc !== state.doc) return;
+  showErrors(path, state, errors);
+  // Then what the language server knows: wrong names, wrong types.
+  if (errors.length || !serverFor.has(path)) return;
+  let found;
+  try {
+    found = (await api("intel/diagnostics", { path, content: state.doc.toString() })).diagnostics;
+  } catch {
+    return;
+  }
+  if (found && path === current && editor.state.doc === state.doc) showErrors(path, editor.state, found);
+}
+
+function showErrors(path, state, errors) {
   fileErrors.set(path, errors);
   const doc = state.doc;
   const place = (line, column) => {
@@ -355,7 +459,7 @@ async function checkBuffer(path) {
   const marks = errors.map((e) => {
     const from = place(e.line, e.column);
     const to = Math.max(from, place(e.end_line || e.line, e.end_column || e.column + 1));
-    return { from, to, severity: "error", message: said(e.message) };
+    return { from, to, severity: e.warning ? "warning" : "error", message: said(e.message) };
   });
   editor.dispatch(TL.setDiagnostics(state, marks));
   drawProblems();
@@ -374,13 +478,13 @@ async function loadProblems() {
 function allProblems() {
   const out = [];
   for (const [path, errors] of fileErrors) {
-    for (const e of errors) out.push({ path, line: e.line, column: e.column, message: e.message });
+    for (const e of errors) out.push({ path, line: e.line, column: e.column, message: e.message, warning: e.warning });
   }
   return out.concat(serverProblems, projectProblems);
 }
 
 function problemRow(problem) {
-  const row = element("button", "line error");
+  const row = element("button", "line " + (problem.warning ? "warn" : "error"));
   row.type = "button";
   const where = element("bdi", "where", problem.path + ":" + problem.line);
   where.dir = "ltr";

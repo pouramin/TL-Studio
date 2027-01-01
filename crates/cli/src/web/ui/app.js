@@ -35,6 +35,16 @@ const STRINGS = {
     discardSure: "تغییرات ذخیره‌نشده دور ریخته شود؟", discard: "دور بریز", changedElsewhere: "این فایل بیرون از ویرایشگر تغییر کرده. نسخه‌ی شما جایگزینش شود؟", overwrite: "جایگزین کن",
     terminal: "ترمینال", newTerminal: "ترمینال جدید", shellEnded: "[پوسته بسته شد]", console: "کنسول", problems: "خطاها", panel: "ترمینال، کنسول و خطاها", noProblems: "خطایی پیدا نشد.",
     noConsole: "برنامه‌ی داخل پیش‌نمایش هنوز چیزی ننوشته و خطایی نداده.", fixIt: "ایجنت درستش کند", fixThese: "این خطاها را پیدا و رفع کن:", syntaxError: "اینجا نحو کد درست نیست؛ همین‌جا و کمی قبلش را ببین.", missingHere: "اینجا «$» کم است.",
+    searchHold: "جستجو در همه‌ی فایل‌ها", replaceHold: "جایگزین با", replaceAll: "جایگزینی همه", matchCase: "حساس به بزرگی حروف", wholeWord: "فقط کلمه‌ی کامل", regex: "عبارت منظم",
+    foundCount: "$1 مورد در $2 فایل", foundCut: "(فهرست کامل نیست؛ جستجو را دقیق‌تر کنید)", foundNone: "چیزی پیدا نشد.", saveFirst: "اول تغییرهای ذخیره‌نشده را ذخیره کنید.",
+    replaceSure: "$1 مورد در $2 فایل جایگزین شود؟ با «برگرداندن» قابل بازگشت است.", replaced: "$ مورد جایگزین شد.",
+    gitInit: "ساخت مخزن Git", gitNone: "این پروژه هنوز زیر Git نیست. با ساختن مخزن، می‌توانید نسخه‌ها را ثبت کنید.", gitMissing: "Git روی این کامپیوتر نصب نیست. از git-scm.com نصب کنید و برنامه را دوباره باز کنید.",
+    newBranch: "شاخه‌ی تازه", pull: "دریافت (Pull)", push: "ارسال (Push)", commitHold: "بنویسید چه تغییری دادید", commit: "ثبت (Commit)", committed: "ثبت شد.", gitDone: "انجام شد.",
+    staged: "آماده‌ی ثبت", unstaged: "تغییرها", stage: "افزودن به ثبت", unstage: "کنار گذاشتن از ثبت", stageAll: "همه", unstageAll: "هیچ‌کدام", clean: "تغییری ثبت‌نشده نمانده.", history: "تاریخچه",
+    discardChange: "دور ریختن تغییر", discardChangeSure: "تغییرهای ثبت‌نشده‌ی این فایل دور ریخته شود؟ با «برگرداندن» قابل بازگشت است.", discardNewSure: "این فایل تازه حذف شود؟ با «برگرداندن» قابل بازگشت است.",
+    commitUnsaved: "بعضی فایل‌ها ذخیره نشده‌اند و در این ثبت نمی‌آیند. ادامه می‌دهید؟", noDiff: "تفاوتی برای نمایش نیست.", secretFile: "این فایل رمز دارد و محتوایش اینجا نشان داده نمی‌شود.",
+    whoTitle: "نام شما برای Git", whoWhy: "Git کنار هر ثبت، نام و ایمیل سازنده را می‌نویسد. فقط برای همین پروژه ذخیره می‌شود.", whoName: "نام", whoEmail: "ایمیل",
+    noDefinition: "تعریفش پیدا نشد.", confirmServer: "برای پیشنهاد و خطای دقیق‌تر، این برنامه روی پروژه اجرا شود؟ روی این سیستم محیط محصور نداریم، پس با دسترسی شما اجرا می‌شود.", serverOn: "پیشنهاد و خطاها از این برنامه می‌آید", serverHint: "برای پیشنهاد هوشمندتر (نگه دارید)",
     serverMissing: "برای بررسی کامل این زبان، این را در ترمینال نصب کن:", devtools: "ابزار توسعه و دیباگر (F12)", toggleChat: "نمایش یا پنهان‌کردن گفتگو",
     chooseFolder: "انتخاب پوشه از کامپیوتر…", typePath: "یا نشانی پوشه را بنویس", useFolder: "همین پوشه را باز کن", ok: "تأیید", cancel: "انصراف",
     undoSure: "پروژه به قبل از آخرین کار ایجنت برمی‌گردد. تغییرهای دستی بعد از آن هم برداشته می‌شوند («دوباره اعمال کن» آن‌ها را برمی‌گرداند).",
@@ -78,6 +88,16 @@ const STRINGS = {
     discardSure: "Throw away the unsaved changes?", discard: "Throw away", changedElsewhere: "This file changed outside the editor. Replace it with yours?", overwrite: "Replace",
     terminal: "Terminal", newTerminal: "New terminal", shellEnded: "[the shell ended]", console: "Console", problems: "Problems", panel: "Terminal, console and problems", noProblems: "No problems found.",
     noConsole: "The app in the preview has printed nothing and broken nothing yet.", fixIt: "Let the agent fix it", fixThese: "Find and fix these errors:", syntaxError: "The syntax is wrong here; look here and just before.", missingHere: "“$” is missing here.",
+    searchHold: "Search all files", replaceHold: "Replace with", replaceAll: "Replace all", matchCase: "Match case", wholeWord: "Whole word", regex: "Regular expression",
+    foundCount: "$1 matches in $2 files", foundCut: "(the list is cut; narrow the search)", foundNone: "Nothing found.", saveFirst: "Save your unsaved changes first.",
+    replaceSure: "Replace $1 matches in $2 files? “Undo” takes it back.", replaced: "$ matches replaced.",
+    gitInit: "Create a Git repository", gitNone: "This project is not under Git yet. With a repository you can commit versions.", gitMissing: "Git is not installed on this computer. Install it from git-scm.com and open the app again.",
+    newBranch: "New branch", pull: "Pull", push: "Push", commitHold: "Say what you changed", commit: "Commit", committed: "Committed.", gitDone: "Done.",
+    staged: "Staged", unstaged: "Changes", stage: "Stage", unstage: "Unstage", stageAll: "All", unstageAll: "None", clean: "Nothing left to commit.", history: "History",
+    discardChange: "Discard change", discardChangeSure: "Discard the uncommitted changes of this file? “Undo” takes it back.", discardNewSure: "Delete this new file? “Undo” takes it back.",
+    commitUnsaved: "Some files are not saved and will not be in this commit. Go on?", noDiff: "No difference to show.", secretFile: "This file holds secrets; its content is not shown here.",
+    whoTitle: "Your name for Git", whoWhy: "Git writes an author's name and email on every commit. Saved for this project only.", whoName: "Name", whoEmail: "Email",
+    noDefinition: "No definition found.", confirmServer: "Run this program on the project for better suggestions and errors? There is no sandbox on this system, so it runs with your access.", serverOn: "Suggestions and errors come from this program", serverHint: "Smarter suggestions (hover)",
     serverMissing: "For a full check of this language, install this in a terminal:", devtools: "Developer tools and debugger (F12)", toggleChat: "Show or hide the chat",
     chooseFolder: "Choose a folder on this computer…", typePath: "Or type the folder's path", useFolder: "Open this folder", ok: "OK", cancel: "Cancel",
     undoSure: "The project goes back to before the agent's last task. Changes made by hand since then go too (Redo brings them back).",
@@ -129,6 +149,7 @@ function applyLanguage() {
   document.documentElement.lang = lang;
   document.documentElement.dir = lang === "fa" ? "rtl" : "ltr";
   document.querySelectorAll("[data-t]").forEach((node) => (node.textContent = t(node.dataset.t)));
+  document.querySelectorAll("[data-hold]").forEach((node) => (node.placeholder = t(node.dataset.hold)));
   document.querySelectorAll("[data-title]").forEach((node) => {
     node.title = t(node.dataset.title);
     node.setAttribute("aria-label", node.title);
@@ -684,6 +705,7 @@ async function follow() {
         reloadPreview();
         loadFiles();
         reloadBuffers();
+        toolsStale();
         if (!$("panel").hidden) loadProblems();
       }
       changedOnDisk = false;

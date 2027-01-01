@@ -239,6 +239,47 @@ fn a_task_is_run_shown_previewed_and_taken_back() {
 }
 
 #[test]
+fn the_editor_knows_the_project_without_a_language_server() {
+    // PHP has no server here, so the answers come from the program's index.
+    let web = Web::start("intel", vec![]);
+    let write = |path: &str, content: &str| {
+        let saved = web.post("/api/write", json!({"path": path, "content": content}));
+        assert_eq!(saved.0, 200, "{}", saved.1);
+    };
+    write(
+        "lib.php",
+        "<?php\nfunction add_numbers($a, $b) { return $a + $b; }\n",
+    );
+    write("main.php", "<?php\nadd_");
+    let at = |word: &str| {
+        json!({"path": "main.php", "content": "<?php\nadd_",
+                                "line": 1, "column": 4, "word": word})
+    };
+    let offered = web.post("/api/intel/complete", at("add_")).1;
+    assert_eq!(offered["items"][0]["label"], "add_numbers", "{offered}");
+    let places = web.post("/api/intel/definition", at("add_numbers")).1;
+    assert_eq!(places["places"][0]["path"], "lib.php", "{places}");
+    assert_eq!(places["places"][0]["line"], 2);
+    let told = web.post("/api/intel/hover", at("add_numbers")).1;
+    assert!(
+        told["text"]
+            .as_str()
+            .unwrap()
+            .contains("function add_numbers")
+    );
+
+    let found = web.post("/api/search", json!({"query": "add_numbers"})).1;
+    assert_eq!(found["found"][0]["path"], "lib.php", "{found}");
+    let change = json!({"query": "add_numbers", "with": "sum", "paths": ["lib.php"]});
+    assert_eq!(web.post("/api/replace", change).1["count"], 1);
+    assert_eq!(web.post("/api/undo", json!({})).0, 200);
+    let read = web.post("/api/read", json!({"path": "lib.php"})).1;
+    assert!(read["content"].as_str().unwrap().contains("add_numbers"));
+    let outside = json!({"query": "x", "with": "y", "paths": ["../x"]});
+    assert_eq!(web.post("/api/replace", outside).0, 400);
+}
+
+#[test]
 fn a_command_that_wants_the_network_waits_for_the_person() {
     let write = if cfg!(windows) {
         "echo yes> made.txt"

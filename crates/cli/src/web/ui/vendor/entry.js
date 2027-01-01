@@ -1,8 +1,9 @@
 // What the page needs from CodeMirror and xterm.js, as one script. Rebuild
 // with build.sh after changing this or the versions in package.json.
 import { basicSetup } from "codemirror";
-import { EditorView, keymap } from "@codemirror/view";
-import { EditorState, Compartment } from "@codemirror/state";
+import { EditorView, keymap, hoverTooltip } from "@codemirror/view";
+import { completeAnyWord, insertCompletionText, pickedCompletion } from "@codemirror/autocomplete";
+import { EditorState, Compartment, Prec } from "@codemirror/state";
 import { indentWithTab } from "@codemirror/commands";
 import { HighlightStyle, syntaxHighlighting, syntaxTree, indentUnit } from "@codemirror/language";
 import { setDiagnostics, lintGutter } from "@codemirror/lint";
@@ -58,8 +59,86 @@ const look = EditorView.theme({
   ".cm-tooltip-autocomplete ul li[aria-selected]": { backgroundColor: "var(--accent)", color: "var(--on-accent)" },
 });
 
+const WORD = /[\p{L}\p{N}_$]*/u;
+// A language server's numbers for the kinds of suggestion.
+const KINDS = { 2: "method", 3: "function", 4: "function", 5: "property", 6: "variable", 7: "class", 8: "interface", 9: "namespace", 10: "property", 13: "enum", 14: "keyword", 21: "constant", 22: "class", 25: "type" };
+
+function place(state, pos) {
+  const line = state.doc.lineAt(pos);
+  const name = state.wordAt(pos);
+  return { content: state.doc.toString(), line: line.number - 1, column: pos - line.from, word: name ? state.sliceDoc(name.from, name.to) : "" };
+}
+
+// Writes a suggestion, taking `back` characters before the word with it.
+const writes = (text, back) => (view, completion, from, to) =>
+  view.dispatch({ ...insertCompletionText(view.state, text, Math.max(0, from - back), to), annotations: pickedCompletion.of(completion) });
+
+/** Suggestions, the meaning of a name and jumping to it, asked of `intel`. */
+function smart(intel) {
+  const suggest = async (context) => {
+    const typed = context.matchBefore(WORD) || { from: context.pos, text: "" };
+    const member = context.state.sliceDoc(Math.max(0, typed.from - 1), typed.from) === ".";
+    if (!context.explicit && !typed.text && !member) return null;
+    const items = await intel.complete({ ...place(context.state, context.pos), word: typed.text, member });
+    if (context.aborted || !items.length) return null;
+    return {
+      from: typed.from,
+      options: items.map((i) => ({ label: i.label, apply: writes(i.apply || i.label, i.back || 0), detail: i.detail || undefined, info: i.info || undefined, type: KINDS[i.kind] })),
+      validFor: /^[\p{L}\p{N}_$]*$/u,
+    };
+  };
+  const definition = (view, pos) => {
+    if (!view.state.wordAt(pos)) return false;
+    intel.definition(place(view.state, pos));
+    return true;
+  };
+  return [
+    EditorState.languageData.of(() => [{ autocomplete: suggest }, { autocomplete: completeAnyWord }]),
+    hoverTooltip(async (view, pos) => {
+      const name = view.state.wordAt(pos);
+      if (!name) return null;
+      const text = await intel.hover(place(view.state, pos));
+      if (!text) return null;
+      return {
+        pos: name.from,
+        end: name.to,
+        above: true,
+        create: () => {
+          const dom = document.createElement("div");
+          dom.className = "cm-hover";
+          dom.textContent = text;
+          return { dom };
+        },
+      };
+    }),
+    // Above the editor's usual keys, which also use Alt with the arrows.
+    Prec.high(keymap.of([
+      { key: "F12", preventDefault: true, run: (view) => definition(view, view.state.selection.main.head) },
+      {
+        key: "Shift-F12",
+        preventDefault: true,
+        run: (view) => {
+          const name = view.state.wordAt(view.state.selection.main.head);
+          if (name) intel.usages(view.state.sliceDoc(name.from, name.to));
+          return true;
+        },
+      },
+      { key: "Alt-ArrowLeft", run: () => intel.back() },
+    ])),
+    EditorView.domEventHandlers({
+      mousedown: (event, view) => {
+        if (!(event.ctrlKey || event.metaKey) || event.button !== 0) return false;
+        const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
+        if (pos === null || !definition(view, pos)) return false;
+        event.preventDefault();
+        return true;
+      },
+    }),
+  ];
+}
+
 /** A state for one file; `changed` and `save` are called by what the person does. */
-function state(path, text, { changed, save, readOnly }) {
+function state(path, text, { changed, save, readOnly, intel }) {
   const language = LANGUAGES[path.split(".").pop().toLowerCase()];
   const locked = new Compartment();
   const made = EditorState.create({
@@ -71,6 +150,8 @@ function state(path, text, { changed, save, readOnly }) {
       indentUnit.of(/\.(py|rs|java|php|go|cs)$/.test(path) ? "    " : "  "),
       syntaxHighlighting(colours),
       lintGutter(),
+      // Before the language's own keys, so ours are heard.
+      intel ? smart(intel) : [],
       look,
       EditorView.lineWrapping,
       locked.of(EditorState.readOnly.of(!!readOnly)),

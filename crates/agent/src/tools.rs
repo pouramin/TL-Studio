@@ -775,6 +775,8 @@ impl Toolbox {
                 .env("NoDefaultCurrentDirectoryInExePath", "1");
             #[cfg(unix)]
             command.process_group(0);
+            #[cfg(windows)]
+            command.creation_flags(NO_WINDOW);
         };
         // Git runs what its settings and hooks say, outside any sandbox.
         let git = confined.is_some().then(|| GitGuard::take(&self.root));
@@ -862,11 +864,17 @@ impl Drop for Group {
     }
 }
 
+/// A program started from the desktop app must not open a console window of
+/// its own on Windows.
+pub const NO_WINDOW: u32 = 0x0800_0000;
+
 /// Ends a process and everything it started.
 pub fn kill_group(pid: u32) {
     let mut kill = if cfg!(windows) {
         let mut c = std::process::Command::new("taskkill");
         c.args(["/T", "/F", "/PID", &pid.to_string()]);
+        #[cfg(windows)]
+        std::os::windows::process::CommandExt::creation_flags(&mut c, NO_WINDOW);
         c
     } else {
         let mut c = std::process::Command::new("kill");
@@ -898,6 +906,8 @@ async fn kill_tree(pid: Option<u32>) {
     let mut kill = if cfg!(windows) {
         let mut c = Command::new("taskkill");
         c.args(["/T", "/F", "/PID", &pid.to_string()]);
+        #[cfg(windows)]
+        c.creation_flags(NO_WINDOW);
         c
     } else {
         let mut c = Command::new("kill");

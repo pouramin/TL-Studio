@@ -4671,6 +4671,7 @@ dependencies = [
  "getrandom 0.4.4",
  "keyring",
  "portable-pty",
+ "regex",
  "rpassword",
  "serde_json",
  "similar",

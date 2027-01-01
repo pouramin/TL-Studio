@@ -1,9 +1,10 @@
 //! What the editor, the terminal and the panels ask for.
 
-use super::{Shared, files, list_models};
+use super::{Shared, files, git, intel, list_models, search};
 use crate::store;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
+use tl_agent::checkpoint::Checkpoints;
 use tl_agent::{lsp, providers, sandbox};
 
 /// Syntax errors in what is in the editor now, saved or not.
@@ -85,6 +86,32 @@ fn context_length(shared: &Shared, model: &str) -> Option<u64> {
     found
 }
 
+/// Runs something that changes many files, with the agent kept out and a
+/// checkpoint before it, so "Undo" takes it back.
+fn undoably<T>(shared: &Shared, run: impl FnOnce(&Path) -> Result<T, String>) -> Result<T, String> {
+    let root = shared.begin()?;
+    let done = (|| {
+        let checkpoints = Checkpoints::new(&root, &store::data_dir()?)?;
+        let (checkpoint, before) = checkpoints.take()?;
+        let done = run(&root);
+        // Nothing changed: "Undo" should still mean the task before.
+        if checkpoints.changes(&before).is_ok_and(|c| c.is_empty()) {
+            checkpoints.forget(&checkpoint);
+        }
+        done
+    })();
+    shared.end(&root);
+    done
+}
+
+fn how(body: &Value) -> search::How {
+    search::How {
+        regex: body["regex"] == true,
+        case: body["case"] == true,
+        word: body["word"] == true,
+    }
+}
+
 pub(super) fn act(shared: &Shared, path: &str, body: &Value) -> Result<Value, String> {
     let text = |key: &str| body[key].as_str().unwrap_or_default().to_string();
     let number = |key: &str| body[key].as_u64().unwrap_or(0);
@@ -128,6 +155,32 @@ pub(super) fn act(shared: &Shared, path: &str, body: &Value) -> Result<Value, St
             files::delete(&writable()?, &text("path"))?;
             shared.touch();
             Ok(json!({}))
+        }
+        "/api/search" => search::search(&project()?, &text("query"), how(body)),
+        "/api/replace" => {
+            let paths: Vec<String> = body["paths"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|p| p.as_str().map(str::to_string))
+                .collect();
+            let count = undoably(shared, |root| {
+                search::replace(root, &text("query"), how(body), &text("with"), &paths)
+            })?;
+            Ok(json!({"count": count}))
+        }
+        "/api/git/status" => git::status(&project()?),
+        "/api/git/diff" => git::act(&project()?, "diff", body),
+        "/api/git/show" => git::act(&project()?, "show", body),
+        // Thrown away by mistake, it comes back with "Undo".
+        "/api/git/discard" => undoably(shared, |root| git::act(root, "discard", body)),
+        _ if path.starts_with("/api/git/") => {
+            let done = git::act(&writable()?, &path["/api/git/".len()..], body);
+            shared.touch();
+            done
+        }
+        _ if path.starts_with("/api/intel/") => {
+            intel::act(shared, &project()?, &path["/api/intel/".len()..], body)
         }
         "/api/check" => Ok(check(&text("path"), &text("content"))),
         "/api/diagnose" => diagnose(&project()?, &text("path"), body["confirmed"] == true),

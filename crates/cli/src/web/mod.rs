@@ -4,8 +4,11 @@
 
 mod dev;
 mod files;
+mod git;
 mod ide;
+mod intel;
 mod preview;
+mod search;
 mod terminal;
 mod worker;
 
@@ -35,6 +38,7 @@ const VENDOR: &[u8] = include_bytes!("ui/vendor/vendor.js.gz");
 const VENDOR_STYLE: &str = include_str!("ui/vendor/vendor.css");
 const VENDOR_LICENCES: &str = include_str!("ui/vendor/LICENSES.txt");
 const IDE: &str = include_str!("ui/ide.js");
+const TOOLS: &str = include_str!("ui/tools.js");
 const MARKDOWN: &str = include_str!("ui/markdown.js");
 /// Room for a whole file from the editor.
 const MAX_BODY: u64 = 5_000_000;
@@ -67,6 +71,7 @@ pub struct Shell {
 pub(crate) struct Shared {
     shell: OnceLock<Shell>,
     terminals: terminal::Terminals,
+    servers: Mutex<intel::Servers>,
     /// How much each model can hold, once asked.
     contexts: Mutex<HashMap<String, Option<u64>>>,
     state: Mutex<State>,
@@ -184,6 +189,7 @@ impl Shared {
         drop(old_dev);
         // A terminal left in the old project would act on the wrong files.
         self.terminals.close_all();
+        self.servers.lock().expect("not poisoned").clear();
         Ok(())
     }
 
@@ -536,6 +542,7 @@ fn answer(shared: &Arc<Shared>, ports: (u16, u16), mut request: Request) {
             "/app.js" => Some((SCRIPT.as_bytes(), "app.js")),
             "/app.css" => Some((STYLE.as_bytes(), "app.css")),
             "/ide.js" => Some((IDE.as_bytes(), "ide.js")),
+            "/tools.js" => Some((TOOLS.as_bytes(), "tools.js")),
             "/markdown.js" => Some((MARKDOWN.as_bytes(), "markdown.js")),
             "/vendor.js" => Some((VENDOR, "vendor.js")),
             "/vendor.css" => Some((VENDOR_STYLE.as_bytes(), "vendor.css")),
@@ -628,6 +635,7 @@ pub fn start(project: Option<PathBuf>, options: Options, port: u16) -> Result<Ru
     let shared = Arc::new(Shared {
         shell: OnceLock::new(),
         terminals: Default::default(),
+        servers: Mutex::default(),
         contexts: Mutex::default(),
         state: Mutex::default(),
         changed: Condvar::new(),
@@ -705,6 +713,7 @@ fn stop_everything(shared: &Shared) {
     let dev = shared.lock().dev.take();
     drop(dev);
     shared.terminals.close_all();
+    shared.servers.lock().expect("not poisoned").clear();
 }
 
 impl Running {

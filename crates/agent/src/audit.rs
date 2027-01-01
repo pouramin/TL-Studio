@@ -231,6 +231,11 @@ impl Browser {
         let _ = std::fs::remove_dir_all(&profile);
         std::fs::create_dir_all(&profile).map_err(|e| e.to_string())?;
         let mut command = Command::new(program);
+        #[cfg(windows)]
+        std::os::windows::process::CommandExt::creation_flags(
+            &mut command,
+            crate::tools::NO_WINDOW,
+        );
         command
             .args([
                 "--headless=new",

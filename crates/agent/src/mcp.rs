@@ -61,6 +61,8 @@ impl Client {
             Some(folder) => folder,
             None => plain(root),
         };
+        #[cfg(windows)]
+        command.creation_flags(crate::tools::NO_WINDOW);
         command
             .env("NoDefaultCurrentDirectoryInExePath", "1")
             .args(&server.args)
