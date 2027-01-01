@@ -113,7 +113,7 @@ pub(super) fn run(shared: &Arc<Shared>, root: &Path, text: &str) -> Result<(), S
             chat.add_user(text);
             session
         }
-        None => store::new_session(root, &setup.provider.id, &setup.model),
+        None => store::new_session(root, &setup.provider.id, &setup.model)?,
     };
     session.model = setup.model.clone();
 

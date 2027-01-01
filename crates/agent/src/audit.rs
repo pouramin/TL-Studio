@@ -117,13 +117,19 @@ fn scripts_and_pages(dir: &Path) -> impl Iterator<Item = (String, String)> {
         })
 }
 
+const SECRET: &str = r"sk-ant-[A-Za-z0-9_-]{20,}|sk-or-v1-[A-Za-z0-9]{32,}|sk-(proj-)?[A-Za-z0-9]{32,}|AIza[0-9A-Za-z_-]{35}|gh[pousr]_[A-Za-z0-9]{36}|AKIA[0-9A-Z]{16}|sk_live_[A-Za-z0-9]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY";
+
+/// The first line of `text` that holds what looks like a secret key.
+pub(crate) fn secret_line(text: &str) -> Option<usize> {
+    let found = Regex::new(SECRET).expect("a fixed pattern").find(text)?;
+    Some(text[..found.start()].matches('\n').count() + 1)
+}
+
 /// What can be told from the files alone. `built` files are a tool's output,
 /// where only secrets and addresses are the author's doing.
 pub fn scan(dir: &Path, built: bool) -> Vec<Finding> {
     let pattern = |p: &str| Regex::new(p).expect("a fixed pattern");
-    let secret = pattern(
-        r"sk-ant-[A-Za-z0-9_-]{20,}|sk-or-v1-[A-Za-z0-9]{32,}|sk-(proj-)?[A-Za-z0-9]{32,}|AIza[0-9A-Za-z_-]{35}|gh[pousr]_[A-Za-z0-9]{36}|AKIA[0-9A-Z]{16}|sk_live_[A-Za-z0-9]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY",
-    );
+    let secret = pattern(SECRET);
     let runs_text = pattern(r"\beval\s*\(|\bnew\s+Function\s*\(|\bdocument\.write\s*\(");
     let inner =
         pattern(r#"\.(inner|outer)HTML\s*\+?=\s*([^'"`\s;]|`[^`]*\$\{|['"][^'"]*['"]\s*\+)"#);

@@ -55,6 +55,13 @@ pub struct Change {
     pub after: Option<String>,
 }
 
+/// A short name for a project, from where it is.
+pub fn project_key(root: &Path) -> String {
+    let root = fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+    let name = blake3::hash(root.to_string_lossy().as_bytes()).to_hex();
+    name.as_str()[..16].to_string()
+}
+
 pub struct Checkpoints {
     root: PathBuf,
     store: PathBuf,
@@ -88,8 +95,7 @@ impl Checkpoints {
     /// `data` is this program's own folder; each project gets its own part.
     pub fn new(root: &Path, data: &Path) -> Result<Self, String> {
         let root = fail(root, fs::canonicalize(root))?;
-        let name = blake3::hash(root.to_string_lossy().as_bytes()).to_hex();
-        let store = real(data).join("checkpoints").join(&name.as_str()[..16]);
+        let store = real(data).join("checkpoints").join(project_key(&root));
         if store.starts_with(&root) {
             return Err("this folder holds TL Studio's own data; open a project folder".into());
         }

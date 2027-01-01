@@ -4,6 +4,7 @@
 use crate::audit;
 use crate::catalog;
 use crate::checks::{self, Check};
+use crate::git::GitGuard;
 use crate::lsp;
 use crate::mcp;
 use crate::site;
@@ -385,7 +386,7 @@ impl Toolbox {
             let label = check.label();
             let first = if self.sandboxed {
                 Some(self.execute(&check.command, &folder, Some(false)).await)
-            } else if (self.approve)(&label) {
+            } else if (self.approve)(&described(&label, &check.command, &folder)) {
                 Some(self.execute(&check.command, &folder, None).await)
             } else {
                 None
@@ -735,7 +736,7 @@ impl Toolbox {
                 true => format!("{} (with network)", a.command),
                 false => a.command.clone(),
             };
-            if !(self.approve)(&shown) {
+            if !(self.approve)(&described(&shown, &a.command, &root)) {
                 return Err("The person did not allow this command.".into());
             }
             self.sandboxed.then_some(a.network)
@@ -769,10 +770,14 @@ impl Toolbox {
                 .stdin(Stdio::null())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped())
-                .kill_on_drop(true);
+                .kill_on_drop(true)
+                // Windows must not run an `npm.cmd` the project brought.
+                .env("NoDefaultCurrentDirectoryInExePath", "1");
             #[cfg(unix)]
             command.process_group(0);
         };
+        // Git runs what its settings and hooks say, outside any sandbox.
+        let git = confined.is_some().then(|| GitGuard::take(&self.root));
         let mut child = match confined {
             Some(network) => {
                 sandbox::spawn(shell, &[flag, line], &self.root, network, prepare).map_err(fail)?
@@ -806,13 +811,44 @@ impl Toolbox {
             }
         };
         group.0 = None;
-        let text = format!(
+        let mut text = format!(
             "{status}\n{}{}",
             String::from_utf8_lossy(&out),
             String::from_utf8_lossy(&err)
         );
+        if git.is_some_and(|g| g.restore()) {
+            text.push_str(
+                "\nChanges this command made to .git/config or git hooks were undone: \
+                 they would run outside the sandbox.",
+            );
+        }
         Ok(Ran { success, text })
     }
+}
+
+/// `npm run build` says little; add what the project makes it run, so that a
+/// changed script is asked about again.
+pub fn described(label: &str, line: &str, folder: &Path) -> String {
+    let words: Vec<&str> = line.split_whitespace().collect();
+    let script = match words.as_slice() {
+        ["npm" | "pnpm" | "yarn" | "bun", "run", name, ..] => name,
+        ["npm" | "pnpm" | "yarn", name @ ("test" | "start"), ..] => name,
+        _ => return label.to_string(),
+    };
+    let manifest = fs::read_to_string(folder.join("package.json")).unwrap_or_default();
+    let manifest: Value = serde_json::from_str(&manifest).unwrap_or(Value::Null);
+    let mut out = label.to_string();
+    // npm runs the `pre` and `post` scripts around the one named.
+    for name in [
+        format!("pre{script}"),
+        script.to_string(),
+        format!("post{script}"),
+    ] {
+        if let Some(text) = manifest["scripts"][&name].as_str() {
+            out.push_str(&format!("\n  {name}: {text}"));
+        }
+    }
+    out
 }
 
 /// Kills the command's whole process group if it is abandoned half way.
@@ -890,6 +926,10 @@ pub fn is_private_name(name: &str) -> bool {
         name,
         "SSH_AUTH_SOCK" | "DBUS_SESSION_BUS_ADDRESS" | "XDG_RUNTIME_DIR"
     ) || is_secret_name(name)
+        // Git's settings passed this way go together: without the keys, which
+        // look like secrets, the count left behind breaks every git command.
+        || name == "GIT_CONFIG_COUNT"
+        || name.starts_with("GIT_CONFIG_VALUE_")
 }
 
 fn is_secret_name(name: &str) -> bool {
@@ -903,8 +943,22 @@ fn is_secret_name(name: &str) -> bool {
 pub fn off_limits(relative: &Path) -> bool {
     relative.components().any(|part| {
         let name = part.as_os_str().to_string_lossy().to_ascii_lowercase();
+        // Windows opens `.git.`, `.env::$DATA` and `GIT~1` as the real ones.
+        if cfg!(windows)
+            && name
+                .split('~')
+                .skip(1)
+                .any(|r| r.starts_with(|c: char| c.is_ascii_digit()))
+        {
+            return true;
+        }
+        let name = name
+            .split(':')
+            .next()
+            .unwrap_or_default()
+            .trim_end_matches(['.', ' ']);
         matches!(
-            name.as_str(),
+            name,
             ".git" | ".tlstudio" | ".env" | ".npmrc" | ".netrc" | "id_rsa" | "id_ed25519"
         ) || (name.starts_with(".env.") && !name.ends_with("example"))
             || name.ends_with(".pem")

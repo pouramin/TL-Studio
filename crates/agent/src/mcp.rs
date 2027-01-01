@@ -25,6 +25,18 @@ pub struct Server {
     pub args: Vec<String>,
 }
 
+/// A folder of our own that confined commands cannot write to.
+fn neutral_folder() -> Option<std::path::PathBuf> {
+    let home = std::env::var_os(if cfg!(windows) {
+        "LOCALAPPDATA"
+    } else {
+        "HOME"
+    })?;
+    let folder = std::path::PathBuf::from(home).join(".cache/tl-studio/tools");
+    std::fs::create_dir_all(&folder).ok()?;
+    Some(folder)
+}
+
 pub struct Client {
     child: Child,
     input: ChildStdin,
@@ -42,9 +54,17 @@ impl Client {
         } else {
             Command::new(&server.command)
         };
+        // `npx` prefers a package found in the folder it starts in, and obeys
+        // its `.npmrc`: start it where the project cannot put either.
+        let runner = ["npx", "npm", "pnpm", "bunx", "yarn"].contains(&server.command.as_str());
+        let folder = match runner.then(neutral_folder).flatten() {
+            Some(folder) => folder,
+            None => plain(root),
+        };
         command
+            .env("NoDefaultCurrentDirectoryInExePath", "1")
             .args(&server.args)
-            .current_dir(plain(root))
+            .current_dir(folder)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())

@@ -23,3 +23,5 @@ tokio = { version = "1", features = ["rt", "net", "io-util", "macros"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 landlock = "0.4"
+libc = "0.2"
+seccompiler = "0.5"

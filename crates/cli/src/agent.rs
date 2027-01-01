@@ -609,7 +609,7 @@ pub fn command(root: &Path, args: &[String], chatting: bool) -> Result<(), Strin
     let history = saved.as_ref().map(|s| s.history.clone());
     let mut session = match saved {
         Some(session) => session,
-        None => store::new_session(root, &setup.provider.id, &setup.model),
+        None => store::new_session(root, &setup.provider.id, &setup.model)?,
     };
     session.model = setup.model;
     if let Some(history) = history {

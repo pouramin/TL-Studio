@@ -173,10 +173,12 @@ impl Shared {
         }
         let skip = joined.len().saturating_sub(KEPT_EVENTS);
         // Losing the transcript must not fail the task that made it.
-        let _ = store::write_private(
-            &root.join(".tlstudio").join("chat.json"),
-            &Value::from(joined.split_off(skip)).to_string(),
-        );
+        if let Ok(dir) = store::project_dir(root) {
+            let _ = store::write_private(
+                &dir.join("chat.json"),
+                &Value::from(joined.split_off(skip)).to_string(),
+            );
+        }
     }
 
     /// Runs `work` as the one thing in progress.
@@ -204,8 +206,9 @@ impl Shared {
 }
 
 fn read_events(root: &Path) -> Vec<Value> {
-    fs::read_to_string(root.join(".tlstudio").join("chat.json"))
+    store::project_dir(root)
         .ok()
+        .and_then(|dir| fs::read_to_string(dir.join("chat.json")).ok())
         .and_then(|s| serde_json::from_str(&s).ok())
         .unwrap_or_default()
 }
@@ -560,6 +563,8 @@ pub fn start(project: Option<PathBuf>, options: Options, port: u16) -> Result<Ru
     let preview_port = preview::start(root.clone())?;
     let server = Server::http(("127.0.0.1", port)).map_err(|e| e.to_string())?;
     let port = server.server_addr().to_ip().ok_or("no port")?.port();
+    tl_agent::sandbox::keep_closed(port);
+    tl_agent::sandbox::keep_closed(preview_port);
     let shared = Arc::new(Shared {
         state: Mutex::default(),
         changed: Condvar::new(),

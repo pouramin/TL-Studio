@@ -70,6 +70,16 @@ pub fn file_for(root: &Path, url: &str) -> Option<PathBuf> {
     }
     if full.is_dir() {
         full.push("index.html");
+        if fs::symlink_metadata(&full).is_ok_and(|m| m.file_type().is_symlink()) {
+            return None;
+        }
+    }
+    // Whatever the checks above missed, nothing outside is handed out.
+    if !fs::canonicalize(&full)
+        .ok()?
+        .starts_with(fs::canonicalize(root).ok()?)
+    {
+        return None;
     }
     let allowed = !off_limits(full.strip_prefix(root).ok()?);
     (allowed && full.is_file()).then_some(full)
@@ -95,17 +105,27 @@ pub fn site_root(root: &Path) -> Option<PathBuf> {
 /// Serves `root` to this machine until the program ends; returns the address.
 pub fn serve(root: PathBuf) -> std::io::Result<String> {
     let listener = TcpListener::bind("127.0.0.1:0")?;
-    let url = format!("http://{}/", listener.local_addr()?);
+    let host = listener.local_addr()?.to_string();
+    let url = format!("http://{host}/");
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
-            let root = root.clone();
+            let (root, host) = (root.clone(), host.clone());
             std::thread::spawn(move || -> std::io::Result<()> {
                 let mut reader = BufReader::new(stream.try_clone()?).take(16 * 1024);
                 let mut first = String::new();
                 reader.read_line(&mut first)?;
                 let mut line = String::new();
+                // A page elsewhere that points its own name here (DNS
+                // rebinding) sends that name as the host.
+                let mut ours = false;
                 while reader.read_line(&mut line)? > 2 {
+                    ours |= line.split_once(':').is_some_and(|(name, value)| {
+                        name.eq_ignore_ascii_case("host") && value.trim() == host
+                    });
                     line.clear();
+                }
+                if !ours {
+                    return (&stream).write_all(b"HTTP/1.1 403 Forbidden\r\n\r\n");
                 }
                 let path = first.split(' ').nth(1).unwrap_or("/");
                 let found = file_for(&root, path)

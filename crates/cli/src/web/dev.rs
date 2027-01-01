@@ -20,7 +20,7 @@ fn find_script(root: &Path) -> Option<(&'static str, String)> {
 
 /// What the development server's command actually runs.
 pub fn script(root: &Path) -> String {
-    find_script(root).map_or_else(String::new, |(_, text)| text)
+    command_for(root).map_or_else(String::new, |line| tools::described(&line, &line, root))
 }
 
 /// The command that starts the project's development server, if it has one.
@@ -96,6 +96,7 @@ fn spawn(root: &Path, line: &str) -> std::io::Result<Child> {
             .stderr(Stdio::piped())
             .kill_on_drop(true)
             .env("BROWSER", "none")
+            .env("NoDefaultCurrentDirectoryInExePath", "1")
             .env("HOST", "127.0.0.1");
         for (name, _) in std::env::vars_os() {
             if tools::is_private_name(&name.to_string_lossy()) {

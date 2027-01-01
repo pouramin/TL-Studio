@@ -1,5 +1,6 @@
 //! What the person's settings are kept in: keys in the operating system's
-//! keychain, the chosen provider in a config file, conversations in the project.
+//! keychain, the chosen provider in a config file, and conversations beside it:
+//! not in the project, which may come from someone else.
 
 use serde_json::{Value, json};
 use std::fs;
@@ -42,12 +43,24 @@ pub fn write_private(path: &Path, content: &str) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(fail)?;
     }
+    // A new file put in place of the old one: a link there is replaced, not
+    // followed.
     let mut options = fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
+    options.write(true).create_new(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    let mut file = options.open(path).map_err(fail)?;
-    file.write_all(content.as_bytes()).map_err(fail)
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let temporary = path.with_extension(format!("{}-{stamp}.tmp", std::process::id()));
+    let mut file = options.open(&temporary).map_err(fail)?;
+    let written = file
+        .write_all(content.as_bytes())
+        .and_then(|()| fs::rename(&temporary, path));
+    if written.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+    written.map_err(fail)
 }
 
 fn read_json(path: &Path) -> Value {
@@ -145,7 +158,13 @@ pub fn save_defaults(defaults: &Defaults) -> Result<(), String> {
     write_private(&config_dir()?.join("config.json"), &content.to_string())
 }
 
-/// A conversation kept in the project, under the directory git ignores.
+/// What is remembered about one project.
+pub fn project_dir(root: &Path) -> Result<PathBuf, String> {
+    let key = tl_agent::checkpoint::project_key(root);
+    Ok(config_dir()?.join("projects").join(key))
+}
+
+/// A conversation about a project.
 pub struct Session {
     pub path: PathBuf,
     pub provider: String,
@@ -153,25 +172,25 @@ pub struct Session {
     pub history: Value,
 }
 
-fn sessions_dir(root: &Path) -> PathBuf {
-    root.join(".tlstudio").join("sessions")
+fn sessions_dir(root: &Path) -> Result<PathBuf, String> {
+    Ok(project_dir(root)?.join("sessions"))
 }
 
-pub fn new_session(root: &Path, provider: &str, model: &str) -> Session {
+pub fn new_session(root: &Path, provider: &str, model: &str) -> Result<Session, String> {
     let millis = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_millis());
-    Session {
+    Ok(Session {
         // Zero padded, so names sort by age.
-        path: sessions_dir(root).join(format!("{millis:015}.json")),
+        path: sessions_dir(root)?.join(format!("{millis:015}.json")),
         provider: provider.into(),
         model: model.into(),
         history: Value::Null,
-    }
+    })
 }
 
 pub fn last_session(root: &Path) -> Result<Session, String> {
-    let path = fs::read_dir(sessions_dir(root))
+    let path = fs::read_dir(sessions_dir(root)?)
         .ok()
         .into_iter()
         .flatten()
@@ -238,4 +257,22 @@ pub fn tool_servers() -> Result<Vec<Server>, String> {
     // An entry with no command only takes the built-in one away.
     servers.extend(own.into_iter().filter(|s| !s.command.is_empty()));
     Ok(servers)
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn writing_replaces_a_link_instead_of_following_it() {
+        let dir = std::env::temp_dir().join(format!("tl-store-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("victim"), "safe").unwrap();
+        std::os::unix::fs::symlink(dir.join("victim"), dir.join("chat.json")).unwrap();
+        write_private(&dir.join("chat.json"), "new").unwrap();
+        assert_eq!(fs::read_to_string(dir.join("victim")).unwrap(), "safe");
+        assert_eq!(fs::read_to_string(dir.join("chat.json")).unwrap(), "new");
+        let _ = fs::remove_dir_all(&dir);
+    }
 }
