@@ -80,7 +80,7 @@ impl Checkpoints {
     pub fn new(root: &Path, data: &Path) -> Result<Self, String> {
         let root = fail(root, fs::canonicalize(root))?;
         let name = blake3::hash(root.to_string_lossy().as_bytes()).to_hex();
-        let store = data.join("checkpoints").join(&name.as_str()[..16]);
+        let store = real(data).join("checkpoints").join(&name.as_str()[..16]);
         if store.starts_with(&root) {
             return Err("this folder holds TL Studio's own data; open a project folder".into());
         }
@@ -295,6 +295,25 @@ impl Checkpoints {
     pub fn forget(&self, checkpoint: &Path) {
         // Keeping one too many is harmless.
         let _ = fs::remove_file(checkpoint);
+    }
+}
+
+/// The path with links resolved as far as it exists, so a link cannot hide
+/// that it leads into the project.
+fn real(path: &Path) -> PathBuf {
+    let mut rest = Vec::new();
+    let mut head = path;
+    loop {
+        if let Ok(found) = fs::canonicalize(head) {
+            return found.join(rest.iter().rev().collect::<PathBuf>());
+        }
+        match (head.parent(), head.file_name()) {
+            (Some(parent), Some(name)) => {
+                rest.push(name);
+                head = parent;
+            }
+            _ => return path.to_path_buf(),
+        }
     }
 }
 

@@ -100,6 +100,8 @@ fn undo_restores_modes_and_links_and_cannot_be_kept_inside_the_project() {
     fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
     symlink("run.sh", project.0.join("link")).unwrap();
     assert!(Checkpoints::new(&project.0, &project.0.join("data")).is_err());
+    symlink(&project.0, data.0.join("way-in")).unwrap();
+    assert!(Checkpoints::new(&project.0, &data.0.join("way-in/data")).is_err());
 
     let checkpoints = Checkpoints::new(&project.0, &data.0).unwrap();
     checkpoints.take().unwrap();
