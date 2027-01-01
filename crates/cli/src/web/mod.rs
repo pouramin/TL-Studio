@@ -628,7 +628,22 @@ fn open_browser(url: &str) {
         .spawn();
 }
 
+fn stop_everything(shared: &Shared) {
+    shared.halt();
+    let until = Instant::now() + Duration::from_secs(5);
+    while shared.lock().busy && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let dev = shared.lock().dev.take();
+    drop(dev);
+}
+
 impl Running {
+    /// Stops the task and the project's server.
+    pub fn halt(&self) {
+        stop_everything(&self.shared);
+    }
+
     /// Serves until the program is interrupted.
     pub fn serve(self, browse: bool) -> Result<(), String> {
         // Serving goes on even if nobody is reading what is printed.
@@ -650,13 +665,7 @@ impl Running {
             if let Ok(runtime) = runtime
                 && runtime.block_on(interrupted()).is_ok()
             {
-                shared.halt();
-                let until = Instant::now() + Duration::from_secs(5);
-                while shared.lock().busy && Instant::now() < until {
-                    std::thread::sleep(Duration::from_millis(50));
-                }
-                let dev = shared.lock().dev.take();
-                drop(dev);
+                stop_everything(&shared);
                 std::process::exit(0);
             }
         });

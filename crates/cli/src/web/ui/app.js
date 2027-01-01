@@ -376,6 +376,16 @@ $("task").onkeydown = (e) => {
     $("composer").requestSubmit();
   }
 };
+/* Not window.confirm: some desktop webviews do not show it. */
+function ask(question, detail) {
+  $("confirm-question").textContent = question;
+  $("confirm-detail").textContent = detail;
+  $("confirm").returnValue = "";
+  $("confirm").showModal();
+  return new Promise((answer) => {
+    $("confirm").onclose = () => answer($("confirm").returnValue === "yes");
+  });
+}
 $("stop").onclick = () => api("stop").catch(failed);
 $("undo").onclick = () => api("undo").catch(failed);
 $("redo").onclick = () => api("redo").catch(failed);
@@ -383,7 +393,7 @@ $("dev").onclick = async () => {
   try {
     const start = !info.dev.running;
     const { confirm: script } = await api("dev", { start });
-    if (script !== undefined && window.confirm(t("confirmRun") + "\n\n" + script)) {
+    if (script !== undefined && await ask(t("confirmRun"), script)) {
       await api("dev", { start, confirmed: true });
     }
   } catch (error) {

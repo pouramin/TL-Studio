@@ -1,5 +1,7 @@
 [workspace]
-members = ["crates/memory", "crates/agent", "crates/cli"]
+members = ["crates/memory", "crates/agent", "crates/cli", "crates/desktop"]
+# The desktop shell needs webview libraries, so it is built only when named.
+default-members = ["crates/memory", "crates/agent", "crates/cli"]
 resolver = "3"
 
 [workspace.package]

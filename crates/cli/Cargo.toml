@@ -24,6 +24,9 @@ keyring = { version = "3", default-features = false, features = ["windows-native
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
 keyring = { version = "3", default-features = false, features = ["async-secret-service", "async-io", "crypto-rust"] }
 
+[lib]
+path = "src/lib.rs"
+
 [[bin]]
 name = "tls"
 path = "src/main.rs"

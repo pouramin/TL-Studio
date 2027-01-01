@@ -1,0 +1,18 @@
+[package]
+name = "tl-desktop"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+# The window around the web page. Left out of the default members: it needs
+# the system's webview libraries, which the command line program does not.
+[dependencies]
+tauri = { version = "2", features = [] }
+tl-cli = { path = "../cli" }
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[[bin]]
+name = "tl-studio"
+path = "src/main.rs"

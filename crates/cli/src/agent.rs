@@ -547,6 +547,15 @@ pub fn check(root: &Path, args: &[String]) -> Result<(), String> {
 }
 
 pub fn web(root: Option<PathBuf>, args: &[String]) -> Result<(), String> {
+    let (running, browse) = web_running(root, args)?;
+    running.serve(browse)
+}
+
+/// Starts the page's server; also whether a browser is to be opened.
+pub fn web_running(
+    root: Option<PathBuf>,
+    args: &[String],
+) -> Result<(crate::web::Running, bool), String> {
     let mut args = args.to_vec();
     let browse = !args.iter().any(|a| a == "--no-open");
     args.retain(|a| a != "--no-open");
@@ -560,7 +569,7 @@ pub fn web(root: Option<PathBuf>, args: &[String]) -> Result<(), String> {
     if !o.words.is_empty() || o.resume {
         return Err(USAGE.into());
     }
-    crate::web::start(root, o, port)?.serve(browse)
+    Ok((crate::web::start(root, o, port)?, browse))
 }
 
 pub fn command(root: &Path, args: &[String], chatting: bool) -> Result<(), String> {
