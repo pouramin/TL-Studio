@@ -25,7 +25,12 @@ fn extra(language: &str) -> String {
         " The person uses a web page and may never have seen a terminal: answer in {language} \
          unless they write in another language, briefly and without jargon, and say how to try \
          what you made. In an empty project, unless asked otherwise, build a web app out of plain \
-         index.html, CSS and JavaScript files, which the page can show directly."
+         index.html, CSS and JavaScript files, which the page can show directly; more_tools has \
+         safe templates to start from. If something that changes what you build is left open, \
+         ask up to three short questions, each with a suggested answer, and stop; otherwise \
+         build and say what you assumed. What you build must be usable on a phone, have a label \
+         on every field, keep the person's data (localStorage unless there is a server), show \
+         it with textContent, and never hold a key or password."
     )
 }
 
@@ -115,6 +120,8 @@ pub(super) fn run(shared: &Arc<Shared>, root: &Path, text: &str) -> Result<(), S
     let asker = shared.clone();
     let mut tools = Toolbox::open(root, Box::new(move |command| asker.ask(command)))?;
     tools.use_sandbox();
+    tools.use_web_audit();
+    tools.set_servers(store::tool_servers()?);
     tools.detect_checks();
     let checkpoints = Checkpoints::new(root, &store::data_dir()?)?;
     let (checkpoint, before) = checkpoints.take()?;

@@ -2,11 +2,17 @@
 //! sends the results back, until the model answers or a limit is reached.
 
 pub mod anthropic_api;
+pub mod audit;
+pub mod catalog;
 pub mod checkpoint;
 pub mod checks;
+pub mod mcp;
 pub mod openai_api;
 pub mod providers;
+pub mod publish;
 pub mod sandbox;
+pub mod site;
+pub mod templates;
 pub mod tools;
 
 use serde_json::Value;
@@ -162,7 +168,7 @@ pub async fn run_checked(
             break;
         }
         let weakened = tools.detect_checks();
-        if tools.checks().is_empty() {
+        if !tools.has_checks() {
             break;
         }
         on_event(Event::Checking);

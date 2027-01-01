@@ -522,8 +522,9 @@ pub fn check(root: &Path, args: &[String]) -> Result<(), String> {
     if !o.no_sandbox {
         tools.use_sandbox();
     }
+    tools.use_web_audit();
     tools.detect_checks();
-    if tools.checks().is_empty() {
+    if !tools.has_checks() {
         println!("No build or test command was found for this project.");
         return Ok(());
     }
@@ -576,6 +577,8 @@ pub fn command(root: &Path, args: &[String], chatting: bool) -> Result<(), Strin
     let saved = o.resume.then(|| store::last_session(root)).transpose()?;
     let setup = setup(&o, saved.as_ref())?;
     let mut tools = Toolbox::open(root, approve(o.allow_commands))?;
+    tools.use_web_audit();
+    tools.set_servers(store::tool_servers()?);
     let sandboxed = !o.no_sandbox && tools.use_sandbox();
     if !sandboxed {
         eprintln!("No sandbox: every command and check needs your permission.");
@@ -604,4 +607,17 @@ pub fn command(root: &Path, args: &[String], chatting: bool) -> Result<(), Strin
         chat.add_user(&first);
     }
     work.talk(&mut chat, &mut session, chatting)
+}
+
+/// Writes the web app as a zip file a hosting service takes as it is.
+pub fn publish(root: &Path, args: &[String]) -> Result<(), String> {
+    let out = match args {
+        [] => "site.zip",
+        [out] => out,
+        _ => return Err("usage: tls [--root DIR] publish [FILE.zip]".into()),
+    };
+    let bytes = tl_agent::publish::package(root)?;
+    std::fs::write(out, bytes).map_err(|e| format!("{out}: {e}"))?;
+    println!("Written to {out}. To put it online, drop it on https://app.netlify.com/drop");
+    Ok(())
 }

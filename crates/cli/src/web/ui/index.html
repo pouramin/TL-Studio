@@ -13,6 +13,7 @@
   <span class="grow"></span>
   <button id="undo" class="quiet" data-t="undo"></button>
   <button id="redo" class="quiet" data-t="redo"></button>
+  <button id="publish" class="quiet" data-t="publish" hidden></button>
   <button id="settings-button" class="quiet" data-t="settings"></button>
 </header>
 
@@ -99,6 +100,14 @@
       <button type="button" class="quiet" data-close data-t="close"></button>
     </div>
   </form>
+</dialog>
+
+<dialog id="published">
+  <h2 data-t="publish"></h2>
+  <p data-t="publishSteps"></p>
+  <p><a href="https://app.netlify.com/drop" target="_blank" rel="noopener" dir="ltr">app.netlify.com/drop</a></p>
+  <p class="hint" data-t="publishPublic"></p>
+  <div class="row"><span class="grow"></span><button type="button" class="quiet" data-close data-t="close"></button></div>
 </dialog>
 
 <script src="app.js"></script>

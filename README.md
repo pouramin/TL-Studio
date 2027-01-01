@@ -32,6 +32,7 @@ cargo build --release
 ./target/release/tls --root /path/to/project chat
 ./target/release/tls --root /path/to/project run "صفحه‌ی ورود اضافه کن"
 ./target/release/tls --root /path/to/project run --continue "دکمه را سبز کن"
+./target/release/tls --root /path/to/project publish site.zip
 ```
 
 Agent داخل همان پوشه فایل می‌خواند و تغییر می‌دهد. پیش از هر کار از پروژه نسخه می‌گیرد

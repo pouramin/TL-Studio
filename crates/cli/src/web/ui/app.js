@@ -20,6 +20,9 @@ const STRINGS = {
     checking: "در حال بررسی برنامه…", passed: "✓ ", failed: "✗ ", details: "جزئیات",
     filesChanged: " فایل تغییر کرد", seeChanges: "دیدن تغییرات", added: "جدید", removed: "حذف‌شده", changed: "تغییرکرده",
     undone: "کار قبلی برگردانده شد.", redone: "دوباره اعمال شد.", allowed: "اجازه داده شد: ", denied: "اجازه داده نشد: ",
+    publish: "انتشار", publishSteps: "فایل site.zip دانلود شد. برای گذاشتن برنامه روی اینترنت، آن را در صفحه‌ی زیر رها کنید.",
+    publishPublic: "هر چه در این فایل است برای همه دیده می‌شود. اطلاعاتی که در مرورگر خود ذخیره کرده‌اید داخل آن نیست.",
+    browserCheck: "بررسی در مرورگر",
     noChanges: "در این گفتگو هنوز فایلی تغییر نکرده.",
     wrongAddress: "این صفحه دیگر معتبر نیست. آدرسی را که برنامه موقع اجرا نشان می‌دهد باز کن.",
     confirmRun: "روی این کامپیوتر محیط محدودی برای اجرا نیست. این دستور با دسترسی کامل اجرا شود؟", runApp: "اجرای برنامه", stopApp: "توقف برنامه",
@@ -46,6 +49,9 @@ const STRINGS = {
     checking: "Checking the app…", passed: "✓ ", failed: "✗ ", details: "Details",
     filesChanged: " files changed", seeChanges: "See changes", added: "new", removed: "removed", changed: "changed",
     undone: "The last task was taken back.", redone: "Put back again.", allowed: "Allowed: ", denied: "Not allowed: ",
+    publish: "Publish", publishSteps: "site.zip was downloaded. To put the app online, drop it on the page below.",
+    publishPublic: "Everything in the file will be public. What you saved in your own browser is not in it.",
+    browserCheck: "browser check",
     noChanges: "No file has changed in this conversation yet.",
     wrongAddress: "This page is no longer valid. Open the address the program shows when it starts.",
     confirmRun: "This computer has no confinement for commands. Run this one with full access?", runApp: "Run the app", stopApp: "Stop the app",
@@ -163,8 +169,9 @@ function show(event) {
       break;
     case "check": {
       const node = note(t(event.passed ? "passed" : "failed"), event.passed ? "good" : "bad");
-      const label = element("bdi", "", event.label);
-      label.dir = "ltr";
+      const known = event.label === "browser check";
+      const label = element("bdi", "", known ? t("browserCheck") : event.label);
+      if (!known) label.dir = "ltr";
       node.append(label);
       if (!event.passed) withDetails(node, event.output);
       break;
@@ -282,6 +289,7 @@ async function refresh() {
   $("project-button").textContent = info.project ? info.project.name : t("choose");
   $("undo").disabled = !info.canUndo || info.busy;
   $("redo").disabled = !info.canRedo || info.busy;
+  $("publish").hidden = !info.canPublish;
   $("dev").hidden = !info.dev.available;
   $("dev").textContent = t(info.dev.running ? "stopApp" : "runApp");
   $("dev").title = info.dev.available || "";
@@ -383,6 +391,16 @@ $("dev").onclick = async () => {
   }
 };
 $("reload").onclick = reloadPreview;
+$("publish").onclick = async () => {
+  const response = await fetch("api/publish", { method: "POST", headers: { "X-TL-Token": token } });
+  if (!response.ok) return failed(new Error((await response.json()).error));
+  const link = element("a");
+  link.href = URL.createObjectURL(await response.blob());
+  link.download = "site.zip";
+  link.click();
+  URL.revokeObjectURL(link.href);
+  $("published").showModal();
+};
 $("tab-preview").onclick = () => tab("preview");
 $("tab-changes").onclick = () => tab("changes");
 $("settings-button").onclick = openSettings;

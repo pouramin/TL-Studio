@@ -284,6 +284,7 @@ fn info(shared: &Shared, preview_port: u16) -> Value {
         "canUndo": checkpoints.as_ref().is_some_and(|c| !c.list().is_empty()),
         "canRedo": checkpoints.as_ref().is_some_and(Checkpoints::can_redo),
         "busy": state.busy,
+        "canPublish": project.as_deref().and_then(tl_agent::site::site_root).is_some(),
     })
 }
 
@@ -491,7 +492,7 @@ fn answer(shared: &Arc<Shared>, ports: (u16, u16), mut request: Request) {
         };
         return match file {
             Some((content, name)) => {
-                let kind = preview::content_type(name);
+                let kind = tl_agent::site::content_type(name);
                 send(request, 200, kind, content.as_bytes().to_vec());
             }
             None => send(request, 404, "text/plain", Vec::new()),
@@ -516,6 +517,19 @@ fn answer(shared: &Arc<Shared>, ports: (u16, u16), mut request: Request) {
         return send(request, 400, "text/plain", Vec::new());
     }
     let body = serde_json::from_str(&body).unwrap_or(Value::Null);
+    if path == "/api/publish" {
+        let zip = shared
+            .project()
+            .ok_or_else(|| "open a project first".to_string())
+            .and_then(|root| tl_agent::publish::package(&root));
+        return match zip {
+            Ok(bytes) => send(request, 200, "application/zip", bytes),
+            Err(why) => {
+                let reply = json!({"error": why}).to_string();
+                send(request, 400, "application/json", reply.into_bytes());
+            }
+        };
+    }
     let (status, reply) = match act(shared, preview_port, &path, body) {
         Ok(reply) => (200, reply),
         Err(why) => (400, json!({"error": why})),

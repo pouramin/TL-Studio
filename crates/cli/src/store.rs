@@ -6,6 +6,8 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
+use tl_agent::catalog::default_servers;
+use tl_agent::mcp::Server;
 use tl_agent::providers::Provider;
 
 const SERVICE: &str = "tlstudio";
@@ -220,4 +222,20 @@ pub fn projects_dir() -> Result<PathBuf, String> {
     let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
         .ok_or("no home directory")?;
     Ok(PathBuf::from(home).join("TLStudio-projects"))
+}
+
+/// The outside tool servers: the built-in ones, replaced or added to by
+/// `tools.json` in the configuration folder.
+pub fn tool_servers() -> Result<Vec<Server>, String> {
+    let mut servers = default_servers();
+    let path = config_dir()?.join("tools.json");
+    let Ok(text) = fs::read_to_string(&path) else {
+        return Ok(servers);
+    };
+    let own: Vec<Server> =
+        serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+    servers.retain(|s| own.iter().all(|o| o.name != s.name));
+    // An entry with no command only takes the built-in one away.
+    servers.extend(own.into_iter().filter(|s| !s.command.is_empty()));
+    Ok(servers)
 }

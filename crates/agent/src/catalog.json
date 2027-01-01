@@ -1,0 +1,8 @@
+[
+  {
+    "name": "chrome-devtools",
+    "description": "Drive a real Chrome: click, type, read the console and network, take snapshots, measure performance. Needs Node.js; downloaded on first use.",
+    "command": "npx",
+    "args": ["-y", "chrome-devtools-mcp@1.17.0", "--headless", "--isolated", "--no-usage-statistics"]
+  }
+]

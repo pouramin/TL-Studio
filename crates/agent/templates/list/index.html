@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="{{lang}}" dir="{{dir}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<title>{{title}}</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<h1>{{title}}</h1>
+<form id="add">
+  <label>{{item}}<input id="text" required maxlength="200" autocomplete="off"></label>
+  <button>{{add}}</button>
+</form>
+<p id="empty" class="empty">{{empty}}</p>
+<ul id="items"></ul>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

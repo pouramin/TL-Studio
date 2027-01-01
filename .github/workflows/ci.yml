@@ -18,6 +18,9 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+        env:
+          # The browser check is tested against the runner's Chrome.
+          TL_REQUIRE_BROWSER: 1
       - run: cargo build --locked --release
   accuracy:
     # The index against each language's own parser, on real projects.

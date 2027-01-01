@@ -163,6 +163,10 @@ impl Web {
     }
 }
 
+/// Passes the browser check, which runs where there is a browser.
+const PAGE: &str = "<!doctype html><html lang=\"en\"><head><meta name=\"viewport\" \
+    content=\"width=device-width\"><title>t</title></head><body><h1>hi</h1></body></html>\n";
+
 #[test]
 fn only_the_holder_of_the_token_is_served() {
     let web = Web::start("guard", Vec::new());
@@ -185,10 +189,7 @@ fn a_task_is_run_shown_previewed_and_taken_back() {
     let web = Web::start(
         "task",
         vec![
-            call_tool(
-                "write_file",
-                json!({"path": "index.html", "content": "<h1>hi</h1>\n"}),
-            ),
+            call_tool("write_file", json!({"path": "index.html", "content": PAGE})),
             json!({"content": "Made it."}),
         ],
     );
@@ -200,7 +201,7 @@ fn a_task_is_run_shown_previewed_and_taken_back() {
     assert_eq!(of("tool")["detail"], "index.html");
     assert_eq!(of("changes")["files"][0]["kind"], "added");
     let diff = of("changes")["files"][0]["diff"].as_str().unwrap();
-    assert!(diff.contains("+<h1>hi</h1>"), "{diff}");
+    assert!(diff.contains("<h1>hi</h1>"), "{diff}");
     assert_eq!(of("end")["ok"], true, "{events:#?}");
 
     let info = web.post("/api/info", json!({})).1;
@@ -210,7 +211,7 @@ fn a_task_is_run_shown_previewed_and_taken_back() {
     let preview = preview.trim_start_matches("http://").trim_end_matches('/');
     assert_ne!(preview, web.address, "the preview is its own origin");
     let page = http(preview, "GET", "/", "", "");
-    assert_eq!(page, (200, "<h1>hi</h1>\n".to_string()));
+    assert_eq!(page, (200, PAGE.to_string()));
     assert_eq!(http(preview, "GET", "/.tlstudio/chat.json", "", "").0, 404);
 
     assert_eq!(web.post("/api/undo", json!({})).0, 200);

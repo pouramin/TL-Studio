@@ -17,6 +17,7 @@ usage: tls [--root DIR] <command>
   callers <name> [depth]  what calls a function
   mcp [--edits]           serve these as MCP tools over stdio; --edits adds edit_lines
   web                     work in the browser (also what no command does)
+  publish [FILE.zip]      pack the web app for a hosting service
   run <task>, chat        work with the agent (see `run --help`)
   providers, connect, disconnect, models
   check, undo, redo       verify the project, or take back the last task";
@@ -74,6 +75,10 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
             }
         }
         [] => agent::web(chosen, &[])?,
+        ["publish", rest @ ..] => {
+            let rest: Vec<String> = rest.iter().map(|a| a.to_string()).collect();
+            agent::publish(&root, &rest)?;
+        }
         ["web", rest @ ..] => {
             let rest: Vec<String> = rest.iter().map(|a| a.to_string()).collect();
             agent::web(chosen, &rest)?;

@@ -3,82 +3,15 @@
 //! the controls and cannot use them.
 
 use std::fs;
-use std::path::{Component, Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use tiny_http::{Header, Response, Server};
-use tl_agent::tools::off_limits;
+use tl_agent::site::{content_type, file_for};
 
 pub type Root = Arc<Mutex<Option<PathBuf>>>;
 
-pub fn content_type(path: &str) -> &'static str {
-    match path.rsplit('.').next().unwrap_or_default() {
-        "html" | "htm" => "text/html; charset=utf-8",
-        "css" => "text/css; charset=utf-8",
-        "js" | "mjs" => "text/javascript; charset=utf-8",
-        "json" => "application/json",
-        "svg" => "image/svg+xml",
-        "png" => "image/png",
-        "jpg" | "jpeg" => "image/jpeg",
-        "gif" => "image/gif",
-        "webp" => "image/webp",
-        "ico" => "image/x-icon",
-        "woff2" => "font/woff2",
-        "wasm" => "application/wasm",
-        _ => "text/plain; charset=utf-8",
-    }
-}
-
 pub fn header(name: &str, value: &str) -> Header {
     Header::from_bytes(name.as_bytes(), value.as_bytes()).expect("plain header")
-}
-
-fn decode(url: &str) -> String {
-    let bytes = url.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        let escaped = (bytes[i] == b'%')
-            .then(|| url.get(i + 1..i + 3))
-            .flatten()
-            .and_then(|hex| u8::from_str_radix(hex, 16).ok());
-        match escaped {
-            Some(byte) => {
-                out.push(byte);
-                i += 3;
-            }
-            None => {
-                out.push(bytes[i]);
-                i += 1;
-            }
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
-/// The file a URL asks for: inside the project, no links followed, nothing
-/// hidden and no secrets.
-fn file_for(root: &Path, url: &str) -> Option<PathBuf> {
-    let path = decode(url.split(['?', '#']).next()?);
-    let mut full = root.to_path_buf();
-    for part in Path::new(path.trim_start_matches('/')).components() {
-        let Component::Normal(name) = part else {
-            return None;
-        };
-        let text = name.to_str()?;
-        // Windows opens "a.key." and "a.key::$DATA" as "a.key".
-        if text.starts_with('.') || text.ends_with(['.', ' ']) || text.contains(':') {
-            return None;
-        }
-        full.push(name);
-        if fs::symlink_metadata(&full).is_ok_and(|m| m.file_type().is_symlink()) {
-            return None;
-        }
-    }
-    if full.is_dir() {
-        full.push("index.html");
-    }
-    let allowed = !off_limits(full.strip_prefix(root).ok()?);
-    (allowed && full.is_file()).then_some(full)
 }
 
 /// Only requests addressed to this machine by name: another site cannot point
@@ -125,7 +58,8 @@ pub fn start(root: Root) -> Result<u16, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::fs;
+    use tl_agent::site::file_for;
 
     #[test]
     fn only_plain_files_of_the_project_are_served() {

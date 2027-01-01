@@ -1,7 +1,11 @@
 //! What the model can do in a project. Every path is kept inside the project,
 //! and commands run only when the person allows them.
 
+use crate::audit;
+use crate::catalog;
 use crate::checks::{self, Check};
+use crate::mcp;
+use crate::site;
 use crate::{ToolCall, ToolOutput, ToolSpec, sandbox};
 use ignore::WalkBuilder;
 use serde::Deserialize;
@@ -38,6 +42,9 @@ pub struct Toolbox {
     sandboxed: bool,
     /// What must pass before a task that changed files counts as done.
     checks: Vec<Check>,
+    /// Whether the web app, if there is one, is opened and examined.
+    web_audit: bool,
+    pub(crate) catalog: catalog::Catalog,
 }
 
 /// How one check went.
@@ -50,6 +57,9 @@ pub struct Checked {
     /// `false` when the person did not let it run.
     pub ran: bool,
 }
+
+/// The name the browser check reports under.
+pub const BROWSER_CHECK: &str = "browser check";
 
 pub fn specs() -> Vec<ToolSpec> {
     fn spec(
@@ -135,6 +145,12 @@ pub fn specs() -> Vec<ToolSpec> {
             json!({"command": text, "network": {"type": "boolean"}}),
             &["command"],
         ),
+        spec(
+            catalog::NAME,
+            "Further tools: a browser check of the web app, safe templates, a real browser to              drive, and more. No arguments lists them; name describes one; name and arguments              runs it.",
+            json!({"name": text, "arguments": {"type": "object"}}),
+            &[],
+        ),
     ]
 }
 
@@ -189,6 +205,11 @@ struct FileContent {
     content: String,
 }
 #[derive(Deserialize)]
+struct MoreArg {
+    name: Option<String>,
+    arguments: Option<Value>,
+}
+#[derive(Deserialize)]
 struct CommandArg {
     command: String,
     #[serde(default)]
@@ -213,6 +234,11 @@ impl Toolbox {
             approve,
             sandboxed: false,
             checks: Vec::new(),
+            web_audit: false,
+            catalog: catalog::Catalog {
+                servers: catalog::default_servers(),
+                ..Default::default()
+            },
         })
     }
 
@@ -233,6 +259,48 @@ impl Toolbox {
 
     pub fn checks(&self) -> &[Check] {
         &self.checks
+    }
+
+    /// Replaces the outside tool servers the model can ask for.
+    pub fn set_servers(&mut self, servers: Vec<mcp::Server>) {
+        self.catalog.servers = servers;
+    }
+
+    pub(crate) fn ask(&mut self, what: &str) -> bool {
+        (self.approve)(what)
+    }
+
+    /// Also examine the web app when checking, if the project holds one.
+    pub fn use_web_audit(&mut self) {
+        self.web_audit = true;
+    }
+
+    /// Whether `check` would have anything to do.
+    pub fn has_checks(&self) -> bool {
+        !self.checks.is_empty() || (self.web_audit && site::site_root(&self.root).is_some())
+    }
+
+    /// Runs the browser check now, whether or not it is part of `check`.
+    pub async fn audit(&self) -> Option<Checked> {
+        let dir = site::site_root(&self.root)?;
+        let root = self.root.clone();
+        let done = tokio::task::spawn_blocking(move || audit::audit(&root, &dir)).await;
+        let label = BROWSER_CHECK.to_string();
+        Some(match done.map_err(|e| e.to_string()).and_then(|r| r) {
+            Ok(report) => Checked {
+                label,
+                passed: report.passed(),
+                output: report.text(),
+                ran: true,
+            },
+            // A browser that will not start is not the app's fault.
+            Err(why) => Checked {
+                label,
+                passed: false,
+                output: why,
+                ran: false,
+            },
+        })
     }
 
     /// Runs every check. In the sandbox they get no network at first; a failed
@@ -288,6 +356,12 @@ impl Toolbox {
                     ran: false,
                 },
             });
+        }
+        // After the others, so that it sees what the build just made.
+        if self.web_audit
+            && let Some(checked) = self.audit().await
+        {
+            all.push(checked);
         }
         all
     }
@@ -355,6 +429,10 @@ impl Toolbox {
             "edit_file" => self.edit_file(arg(input)?),
             "write_file" => self.write_file(arg(input)?),
             "run_command" => self.command(arg(input)?).await,
+            catalog::NAME => {
+                let a: MoreArg = arg(input)?;
+                self.more_tools(a.name, a.arguments).await
+            }
             other => Err(format!("Unknown tool: {other}")),
         }
     }
