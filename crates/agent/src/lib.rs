@@ -78,6 +78,19 @@ pub struct Reply {
     pub text: String,
     pub next: Next,
     pub usage: Usage,
+    /// The model that answered, which a router may choose itself.
+    pub model: Option<String>,
+    /// In US dollars, where the provider says.
+    pub cost: Option<f64>,
+}
+
+/// What one request to the model took.
+#[derive(Debug, Clone)]
+pub struct Turn {
+    pub model: Option<String>,
+    pub usage: Usage,
+    pub cost: Option<f64>,
+    pub millis: u64,
 }
 
 /// One conversation with one provider. It keeps the history in the provider's
@@ -119,6 +132,8 @@ pub enum Event<'a> {
     Text(&'a str),
     Call(&'a ToolCall),
     Result(&'a ToolOutput),
+    /// A reply arrived.
+    Turn(&'a Turn),
     /// The checks are about to run.
     Checking,
     Checked(&'a tools::Checked),
@@ -224,11 +239,18 @@ pub async fn run(
         if usage.total() >= limits.tokens {
             break End::Stopped(format!("token limit of {} reached", limits.tokens));
         }
+        let asked = std::time::Instant::now();
         let reply = conversation
             .send(&mut |text| on_event(Event::Text(text)))
             .await?;
         turns += 1;
         usage.add(reply.usage);
+        on_event(Event::Turn(&Turn {
+            model: reply.model,
+            usage: reply.usage,
+            cost: reply.cost,
+            millis: asked.elapsed().as_millis() as u64,
+        }));
         match reply.next {
             Next::Done => break End::Done,
             Next::Stopped(why) => break End::Stopped(why),

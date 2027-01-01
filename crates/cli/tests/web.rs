@@ -210,8 +210,26 @@ fn a_task_is_run_shown_previewed_and_taken_back() {
     let preview = info["previewUrl"].as_str().unwrap();
     let preview = preview.trim_start_matches("http://").trim_end_matches('/');
     assert_ne!(preview, web.address, "the preview is its own origin");
+    // The preview adds the script that reports what the page prints.
     let page = http(preview, "GET", "/", "", "");
-    assert_eq!(page, (200, PAGE.to_string()));
+    let added = "<script src=\"/__tl_console.js\"></script>";
+    assert!(page.1.contains(added), "{}", page.1);
+    assert_eq!((page.0, page.1.replace(added, "")), (200, PAGE.to_string()));
+
+    // The editor reads and saves the same file, and stays in the project.
+    let read = web.post("/api/read", json!({"path": "index.html"})).1;
+    assert_eq!(read["content"], PAGE);
+    let save = json!({"path": "index.html", "content": PAGE, "mark": read["mark"]});
+    assert_eq!(web.post("/api/write", save).0, 200);
+    let listed = web.post("/api/files", json!({})).1;
+    assert_eq!(listed["files"][0]["path"], "index.html", "{listed}");
+    let outside = web.post("/api/read", json!({"path": "../../etc/passwd"}));
+    assert_eq!(outside.0, 400);
+    let checked = web.post(
+        "/api/check",
+        json!({"path": "a.js", "content": "const x = ;"}),
+    );
+    assert_eq!(checked.1["errors"][0]["line"], 1, "{}", checked.1);
     assert_eq!(http(preview, "GET", "/.tlstudio/chat.json", "", "").0, 404);
 
     assert_eq!(web.post("/api/undo", json!({})).0, 200);

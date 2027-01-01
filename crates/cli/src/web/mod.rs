@@ -3,18 +3,21 @@
 //! started with.
 
 mod dev;
+mod files;
+mod ide;
 mod preview;
+mod terminal;
 mod worker;
 
 use crate::agent::Options;
 use crate::store;
 use preview::header;
 use serde_json::{Value, json};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tiny_http::{Method, Request, Response, Server};
 use tl_agent::checkpoint::Checkpoints;
@@ -27,7 +30,14 @@ const STYLE: &str = include_str!("ui/app.css");
 const FONT: &[u8] = include_bytes!("ui/vazirmatn.woff2");
 /// The font's licence asks to travel with it, so the program carries both.
 const FONT_LICENCE: &str = include_str!("ui/vazirmatn-OFL.txt");
-const MAX_BODY: u64 = 1_000_000;
+/// The editor's libraries (CodeMirror and xterm.js, both MIT), kept packed.
+const VENDOR: &[u8] = include_bytes!("ui/vendor/vendor.js.gz");
+const VENDOR_STYLE: &str = include_str!("ui/vendor/vendor.css");
+const VENDOR_LICENCES: &str = include_str!("ui/vendor/LICENSES.txt");
+const IDE: &str = include_str!("ui/ide.js");
+const MARKDOWN: &str = include_str!("ui/markdown.js");
+/// Room for a whole file from the editor.
+const MAX_BODY: u64 = 5_000_000;
 const POLL: Duration = Duration::from_secs(20);
 /// Events kept in the project, so the conversation is there next time.
 const KEPT_EVENTS: usize = 2000;
@@ -48,7 +58,17 @@ struct State {
     dev: Option<dev::Dev>,
 }
 
+/// What the desktop window can do that a browser page cannot ask for.
+pub struct Shell {
+    pub pick_folder: Box<dyn Fn() -> Option<PathBuf> + Send + Sync>,
+    pub devtools: Box<dyn Fn() + Send + Sync>,
+}
+
 pub(crate) struct Shared {
+    shell: OnceLock<Shell>,
+    terminals: terminal::Terminals,
+    /// How much each model can hold, once asked.
+    contexts: Mutex<HashMap<String, Option<u64>>>,
     state: Mutex<State>,
     changed: Condvar,
     /// One per task, so a press that came late cannot stop the next one.
@@ -128,7 +148,13 @@ impl Shared {
 
     /// Makes `path` the project the page works on.
     fn open(&self, path: &Path) -> Result<(), String> {
-        let path = fs::canonicalize(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let path = fs::canonicalize(path).map_err(|e| {
+            if path.as_os_str().is_empty() {
+                "choose a folder first".to_string()
+            } else {
+                format!("{}: {e}", path.display())
+            }
+        })?;
         if !path.is_dir() {
             return Err(format!("{}: not a folder", path.display()));
         }
@@ -156,6 +182,8 @@ impl Shared {
         self.changed.notify_all();
         drop(state);
         drop(old_dev);
+        // A terminal left in the old project would act on the wrong files.
+        self.terminals.close_all();
         Ok(())
     }
 
@@ -275,6 +303,7 @@ fn info(shared: &Shared, preview_port: u16) -> Value {
     json!({
         "lang": store::web_settings()["lang"],
         "theme": store::web_settings()["theme"],
+        "desktop": shared.shell.get().is_some(),
         "project": project.as_deref().map(|p| {
             let path = p.to_string_lossy().into_owned();
             json!({"name": folder_name(&path), "path": path})
@@ -465,7 +494,7 @@ fn act(shared: &Arc<Shared>, preview_port: u16, path: &str, body: Value) -> Resu
             }
             shared.touch();
         }
-        _ => return Err("unknown request".into()),
+        _ => return ide::act(shared, path, &body),
     }
     Ok(json!({}))
 }
@@ -486,7 +515,9 @@ fn answer(shared: &Arc<Shared>, ports: (u16, u16), mut request: Request) {
     }
     let path = request.url().split('?').next().unwrap_or("/").to_string();
     // The page may frame the preview and the project's own server, nothing else.
-    let policy = "default-src 'self'; frame-src http://127.0.0.1:* http://localhost:*; frame-ancestors 'none'; \
+    // The editor and the terminal style themselves as they go; scripts still
+    // come only from this program.
+    let policy = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src http://127.0.0.1:* http://localhost:*; frame-ancestors 'none'; \
                   base-uri 'none'; form-action 'none'";
     let send = |request: Request, status: u16, kind: &str, body: Vec<u8>| {
         let _ = request.respond(
@@ -504,6 +535,11 @@ fn answer(shared: &Arc<Shared>, ports: (u16, u16), mut request: Request) {
             "/" => Some((PAGE.as_bytes(), "index.html")),
             "/app.js" => Some((SCRIPT.as_bytes(), "app.js")),
             "/app.css" => Some((STYLE.as_bytes(), "app.css")),
+            "/ide.js" => Some((IDE.as_bytes(), "ide.js")),
+            "/markdown.js" => Some((MARKDOWN.as_bytes(), "markdown.js")),
+            "/vendor.js" => Some((VENDOR, "vendor.js")),
+            "/vendor.css" => Some((VENDOR_STYLE.as_bytes(), "vendor.css")),
+            "/vendor-licences.txt" => Some((VENDOR_LICENCES.as_bytes(), "licences.txt")),
             "/vazirmatn.woff2" => Some((FONT, "font.woff2")),
             "/vazirmatn-OFL.txt" => Some((FONT_LICENCE.as_bytes(), "licence.txt")),
             _ => None,
@@ -511,7 +547,16 @@ fn answer(shared: &Arc<Shared>, ports: (u16, u16), mut request: Request) {
         return match file {
             Some((content, name)) => {
                 let kind = tl_agent::site::content_type(name);
-                send(request, 200, kind, content.to_vec());
+                if name == "vendor.js" {
+                    let _ = request.respond(
+                        Response::from_data(content)
+                            .with_header(header("Content-Type", kind))
+                            .with_header(header("Content-Encoding", "gzip"))
+                            .with_header(header("X-Content-Type-Options", "nosniff")),
+                    );
+                } else {
+                    send(request, 200, kind, content.to_vec());
+                }
             }
             None => send(request, 404, "text/plain", Vec::new()),
         };
@@ -581,6 +626,9 @@ pub fn start(project: Option<PathBuf>, options: Options, port: u16) -> Result<Ru
     tl_agent::sandbox::keep_closed(port);
     tl_agent::sandbox::keep_closed(preview_port);
     let shared = Arc::new(Shared {
+        shell: OnceLock::new(),
+        terminals: Default::default(),
+        contexts: Mutex::default(),
         state: Mutex::default(),
         changed: Condvar::new(),
         stop: Mutex::default(),
@@ -656,9 +704,15 @@ fn stop_everything(shared: &Shared) {
     }
     let dev = shared.lock().dev.take();
     drop(dev);
+    shared.terminals.close_all();
 }
 
 impl Running {
+    pub fn attach(&self, shell: Shell) {
+        // Set once, by the one window there is.
+        let _ = self.shared.shell.set(shell);
+    }
+
     /// Stops the task and the project's server.
     pub fn halt(&self) {
         stop_everything(&self.shared);

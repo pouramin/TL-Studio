@@ -37,6 +37,8 @@ pub fn main() -> ExitCode {
     }
 }
 
+pub use web::Shell;
+
 /// The web page served for a window of our own rather than a browser.
 pub struct Desktop(web::Running);
 
@@ -51,6 +53,11 @@ impl Desktop {
     /// Where the page is, token included.
     pub fn url(&self) -> &str {
         &self.0.url
+    }
+
+    /// Lends the page what only a window of our own can do.
+    pub fn attach(&self, shell: Shell) {
+        self.0.attach(shell);
     }
 
     /// Stops the task and the project's server, which would outlive us.

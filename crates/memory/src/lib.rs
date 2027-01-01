@@ -13,6 +13,7 @@ mod parse;
 mod problems;
 mod project;
 pub mod render;
+mod syntax;
 
 use ignore::WalkBuilder;
 use rusqlite::{Connection, params};
@@ -25,6 +26,7 @@ use std::time::UNIX_EPOCH;
 pub use lang::Lang;
 pub use links::Dependencies;
 pub use problems::Problem;
+pub use syntax::{SyntaxError, syntax_errors};
 
 const SCHEMA_VERSION: i32 = 6;
 const MAX_FILE_BYTES: u64 = 1024 * 1024;

@@ -240,7 +240,7 @@ impl Screen {
                 let short: String = result.content.chars().take(300).collect();
                 eprintln!("! {}", printable(&short));
             }
-            Event::Result(_) => {}
+            Event::Result(_) | Event::Turn(_) => {}
             Event::Checking => {
                 self.end_line();
                 eprintln!("Checking the project...");

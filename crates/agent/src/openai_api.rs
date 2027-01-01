@@ -133,6 +133,8 @@ struct Partial {
     /// Fields some servers need to see again, such as a model's reasoning.
     extra: Map<String, Value>,
     finish: String,
+    model: Option<String>,
+    cost: Option<f64>,
     prompt: u64,
     cached: u64,
     output: u64,
@@ -143,8 +145,12 @@ impl Partial {
         if !event["error"].is_null() {
             return Err(format!("the server reported: {}", event["error"]));
         }
+        if let Some(model) = event["model"].as_str().filter(|m| !m.is_empty()) {
+            self.model = Some(model.chars().take(200).collect());
+        }
         let usage = &event["usage"];
         if usage.is_object() {
+            self.cost = usage["cost"].as_f64();
             let count = |v: &Value| v.as_u64().unwrap_or(0);
             self.prompt = count(&usage["prompt_tokens"]);
             self.cached = count(&usage["prompt_tokens_details"]["cached_tokens"]);
@@ -301,6 +307,8 @@ impl Conversation for OpenAiCompatible {
             text: partial.text,
             next,
             usage,
+            model: partial.model,
+            cost: partial.cost,
         })
     }
 

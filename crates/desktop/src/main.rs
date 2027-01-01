@@ -9,7 +9,8 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::sync::Arc;
 use tauri::webview::{DownloadEvent, NewWindowResponse};
-use tauri::{RunEvent, Url, WebviewUrl, WebviewWindowBuilder};
+use tauri::{Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder};
+use tauri_plugin_dialog::DialogExt;
 
 fn main() -> ExitCode {
     // Before Tauri starts threads: this may change the environment.
@@ -29,8 +30,27 @@ fn run(server: tl_cli::Desktop) -> Result<(), String> {
         .parse()
         .map_err(|_| "the page has no address")?;
     let home = page.origin();
+    let lending = server.clone();
     let app = tauri::Builder::default()
+        // Used from here only: the page has no way to call it.
+        .plugin(tauri_plugin_dialog::init())
         .setup(move |app| {
+            let (chooser, inspector) = (app.handle().clone(), app.handle().clone());
+            lending.attach(tl_cli::Shell {
+                // Called from the server's thread, which may wait.
+                pick_folder: Box::new(move || {
+                    let mut dialog = chooser.dialog().file();
+                    if let Some(window) = chooser.get_webview_window("main") {
+                        dialog = dialog.set_parent(&window);
+                    }
+                    dialog.blocking_pick_folder()?.into_path().ok()
+                }),
+                devtools: Box::new(move || {
+                    if let Some(window) = inspector.get_webview_window("main") {
+                        window.open_devtools();
+                    }
+                }),
+            });
             let downloads = app.handle().clone();
             WebviewWindowBuilder::new(app, "main", WebviewUrl::External(page.clone()))
                 .title("TL Studio")
@@ -45,11 +65,10 @@ fn run(server: tl_cli::Desktop) -> Result<(), String> {
                     NewWindowResponse::Deny
                 })
                 .on_download(move |_, event| {
-                    if let DownloadEvent::Requested { destination, .. } = event {
-                        use tauri::Manager;
-                        if let Ok(folder) = downloads.path().download_dir() {
-                            *destination = free_name(&folder, "site", "zip");
-                        }
+                    if let DownloadEvent::Requested { destination, .. } = event
+                        && let Ok(folder) = downloads.path().download_dir()
+                    {
+                        *destination = free_name(&folder, "site", "zip");
                     }
                     true
                 })

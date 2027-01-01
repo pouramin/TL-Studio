@@ -145,6 +145,8 @@ impl Conversation for Script {
             None => Next::Done,
         };
         Ok(Reply {
+            model: None,
+            cost: None,
             text: String::new(),
             next,
             usage: Usage::default(),

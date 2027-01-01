@@ -11,7 +11,7 @@ const STRINGS = {
     loadModels: "فهرست مدل‌ها", close: "بستن", save: "ذخیره",
     keySaved: "کلید ذخیره شده است. برای عوض‌کردن، کلید جدید بنویس.", keyNeeded: "کلید را از سایت همان سرویس بگیر.",
     kept: "ذخیره شد. محل نگه‌داری کلید: ", saved: "ذخیره شد.", loading: "کمی صبر کن…", modelsFound: " مدل پیدا شد. داخل کادر مدل بنویس تا انتخاب کنی.",
-    projects: "پروژه‌ها", newProject: "پروژه‌ی جدید", create: "بساز", openFolder: "یا باز کردن یک پوشه‌ی موجود", open: "باز کن",
+    projects: "پروژه‌ها", newProject: "پروژه‌ی جدید", create: "بساز", open: "باز کن",
     choose: "انتخاب پروژه", madeIn: "ساخته می‌شود در: ",
     placeholder: "مثلاً: یک دفترچه‌ی خرج روزانه بساز", working: "در حال کار…",
     done: "✓ انجام شد", stopped: "متوقف شد. اگر فایلی تغییر کرده، با «برگرداندن» برمی‌گردد.",
@@ -29,7 +29,16 @@ const STRINGS = {
     offline: "ارتباط با برنامه قطع شد. اگر آن را بسته‌ای، دوباره اجرایش کن.", tokens: " توکن",
     welcomeTitle: "چه برنامه‌ای بسازیم؟", welcomeText: "به زبان خودت توضیح بده. من می‌سازم، بررسی می‌کنم و نشانت می‌دهم.",
     ideas: ["یک دفترچه‌ی خرج روزانه با جمع ماهانه", "یک صفحه‌ی معرفی برای کافه با منو و نشانی", "یک فهرست کارها که بعد از بستن هم بماند"],
-    chat: "گفتگو", yourApp: "برنامه", theme: "ظاهر", themeSystem: "مثل سیستم", themeLight: "روشن", themeDark: "تیره",
+    chat: "گفتگو", yourApp: "کار", code: "کد", files: "فایل‌ها", newFile: "فایل جدید", newFolder: "پوشه‌ی جدید", rename: "تغییر نام", delete: "حذف",
+    deleteSure: "این فایل حذف شود؟", deleteFolderSure: "این پوشه با همه‌ی محتوایش حذف شود؟", noFiles: "هنوز فایلی نیست.", treeCut: "پروژه بزرگ است و همه‌ی فایل‌ها نشان داده نشده‌اند.",
+    pickFile: "یک فایل را از فهرست انتخاب کن یا فایل جدید بساز.", find: "جستجو", fullCheck: "بررسی کامل", agentWorking: "ایجنت مشغول است؛ ویرایش بعد از تمام‌شدن کارش.",
+    discardSure: "تغییرات ذخیره‌نشده دور ریخته شود؟", discard: "دور بریز", changedElsewhere: "این فایل بیرون از ویرایشگر تغییر کرده. نسخه‌ی شما جایگزینش شود؟", overwrite: "جایگزین کن",
+    terminal: "ترمینال", newTerminal: "ترمینال جدید", shellEnded: "[پوسته بسته شد]", console: "کنسول", problems: "خطاها", panel: "ترمینال، کنسول و خطاها", noProblems: "خطایی پیدا نشد.",
+    noConsole: "برنامه‌ی داخل پیش‌نمایش هنوز چیزی ننوشته و خطایی نداده.", fixIt: "ایجنت درستش کند", fixThese: "این خطاها را پیدا و رفع کن:", syntaxError: "اینجا نحو کد درست نیست؛ همین‌جا و کمی قبلش را ببین.", missingHere: "اینجا «$» کم است.",
+    serverMissing: "برای بررسی کامل این زبان، این را در ترمینال نصب کن:", devtools: "ابزار توسعه و دیباگر (F12)", toggleChat: "نمایش یا پنهان‌کردن گفتگو",
+    chooseFolder: "انتخاب پوشه از کامپیوتر…", typePath: "یا نشانی پوشه را بنویس", useFolder: "همین پوشه را باز کن", ok: "تأیید", cancel: "انصراف",
+    undoSure: "پروژه به قبل از آخرین کار ایجنت برمی‌گردد. تغییرهای دستی بعد از آن هم برداشته می‌شوند («دوباره اعمال کن» آن‌ها را برمی‌گرداند).",
+    context: "کانتکست", seconds: "ثانیه", tokensIn: "ورودی", tokensOut: "خروجی", cached: "از کش", total: "مجموع گفتگو", theme: "ظاهر", themeSystem: "مثل سیستم", themeLight: "روشن", themeDark: "تیره",
     enterHint: "Enter برای فرستادن، Shift+Enter خط بعد", recent: "پروژه‌های اخیر",
     desktop: "نمای کامپیوتر", phone: "نمای موبایل", steps: "مرحله",
     tools: { more_tools: "ابزار", read_file: "خواندن", write_file: "نوشتن", edit_file: "ویرایش", edit_lines: "ویرایش", search: "جستجو",
@@ -45,7 +54,7 @@ const STRINGS = {
     loadModels: "List models", close: "Close", save: "Save",
     keySaved: "A key is saved. Type a new one to replace it.", keyNeeded: "Get a key from that service's website.",
     kept: "Saved. The key is kept in: ", saved: "Saved.", loading: "One moment…", modelsFound: " models found. Type in the model box to pick one.",
-    projects: "Projects", newProject: "New project", create: "Create", openFolder: "Or open an existing folder", open: "Open",
+    projects: "Projects", newProject: "New project", create: "Create", open: "Open",
     choose: "Choose a project", madeIn: "Made in: ",
     placeholder: "For example: make a daily expense notebook", working: "Working…",
     done: "✓ Done", stopped: "Stopped. If files changed, Undo brings them back.",
@@ -63,7 +72,16 @@ const STRINGS = {
     offline: "Lost contact with the program. If you closed it, start it again.", tokens: " tokens",
     welcomeTitle: "What shall we build?", welcomeText: "Say it in your own words. I build it, check it and show it to you.",
     ideas: ["A daily expense notebook with a monthly total", "A page for a café with its menu and address", "A to-do list that is still there after closing"],
-    chat: "Chat", yourApp: "Your app", theme: "Appearance", themeSystem: "Same as system", themeLight: "Light", themeDark: "Dark",
+    chat: "Chat", yourApp: "Work", code: "Code", files: "Files", newFile: "New file", newFolder: "New folder", rename: "Rename", delete: "Delete",
+    deleteSure: "Delete this file?", deleteFolderSure: "Delete this folder and everything in it?", noFiles: "No files yet.", treeCut: "The project is large; not every file is listed.",
+    pickFile: "Pick a file from the list, or make a new one.", find: "Find", fullCheck: "Full check", agentWorking: "The agent is working; edit when it is done.",
+    discardSure: "Throw away the unsaved changes?", discard: "Throw away", changedElsewhere: "This file changed outside the editor. Replace it with yours?", overwrite: "Replace",
+    terminal: "Terminal", newTerminal: "New terminal", shellEnded: "[the shell ended]", console: "Console", problems: "Problems", panel: "Terminal, console and problems", noProblems: "No problems found.",
+    noConsole: "The app in the preview has printed nothing and broken nothing yet.", fixIt: "Let the agent fix it", fixThese: "Find and fix these errors:", syntaxError: "The syntax is wrong here; look here and just before.", missingHere: "“$” is missing here.",
+    serverMissing: "For a full check of this language, install this in a terminal:", devtools: "Developer tools and debugger (F12)", toggleChat: "Show or hide the chat",
+    chooseFolder: "Choose a folder on this computer…", typePath: "Or type the folder's path", useFolder: "Open this folder", ok: "OK", cancel: "Cancel",
+    undoSure: "The project goes back to before the agent's last task. Changes made by hand since then go too (Redo brings them back).",
+    context: "context", seconds: "s", tokensIn: "in", tokensOut: "out", cached: "cached", total: "this conversation", theme: "Appearance", themeSystem: "Same as system", themeLight: "Light", themeDark: "Dark",
     enterHint: "Enter sends, Shift+Enter starts a new line", recent: "Recent projects",
     desktop: "Computer view", phone: "Phone view", steps: "steps",
     tools: { more_tools: "Tool", read_file: "Reading", write_file: "Writing", edit_file: "Editing", edit_lines: "Editing", search: "Searching",
@@ -133,6 +151,7 @@ const dark = matchMedia("(prefers-color-scheme: dark)");
 let theme = "system";
 function applyTheme() {
   document.documentElement.dataset.theme = theme === "system" ? (dark.matches ? "dark" : "light") : theme;
+  if (typeof themeTerminals === "function") themeTerminals();
 }
 dark.addEventListener("change", applyTheme);
 
@@ -185,8 +204,46 @@ function reasonText(reason) {
   return t("notDone") + reason;
 }
 
+/* The model behind the answers, and what they cost. */
+let spent = { input: 0, output: 0, cost: 0 };
+let lastTurn = null;
+const contexts = new Map();
+
+const number = (n) => (n >= 10000 ? (n / 1000).toFixed(n >= 100000 ? 0 : 1) + "k" : String(n));
+
+function drawMeter() {
+  const turn = lastTurn;
+  $("meter").hidden = !turn;
+  if (!turn) return;
+  $("meter-model").textContent = turn.model || (info && info.model) || "?";
+  const cost = turn.cost === null || turn.cost === undefined ? "" : " · $" + spent.cost.toFixed(4);
+  $("meter-numbers").textContent =
+    (turn.millis / 1000).toFixed(1) + " " + t("seconds") +
+    " · " + t("tokensIn") + " " + number(turn.input) + (turn.cached ? " (" + number(turn.cached) + " " + t("cached") + ")" : "") +
+    " · " + t("tokensOut") + " " + number(turn.output) +
+    " · " + t("total") + " " + number(spent.input + spent.output) + cost;
+  const used = turn.input + turn.output;
+  const size = contexts.get(turn.model);
+  $("meter-context").hidden = false;
+  $("meter-bar").hidden = !size;
+  if (size) $("meter-bar").value = Math.min(100, (used / size) * 100);
+  $("meter-context-text").textContent =
+    t("context") + " " + number(used) + (size ? " / " + number(size) + " (" + Math.round((used / size) * 100) + "%)" : "");
+  if (turn.model && !contexts.has(turn.model)) {
+    contexts.set(turn.model, null);
+    api("model-info", { model: turn.model })
+      .then(({ context }) => {
+        contexts.set(turn.model, context);
+        if (context) drawMeter();
+      })
+      .catch(() => {});
+  }
+}
+
+let lastTool = "";
+
 function show(event) {
-  if (event.t !== "text") answerBox = null;
+  if (event.t !== "text" && event.t !== "turn") answerBox = null;
   switch (event.t) {
     case "user": {
       const node = add(element("div", "msg user", event.text));
@@ -195,13 +252,29 @@ function show(event) {
     }
     case "text":
       if (!answerBox) {
-        answerBox = add(element("div", "msg"));
-        answerBox.dir = "auto";
+        answerBox = add(element("div", "msg answer"));
+        answerBox.source = "";
       }
-      follows(() => answerBox.append(event.text));
+      answerBox.source += event.text;
+      follows(() => answerBox.replaceChildren(markdown(answerBox.source)));
+      break;
+    case "turn":
+      lastTurn = event;
+      spent.input += event.input;
+      spent.output += event.output;
+      spent.cost += event.cost || 0;
+      if (answerBox) {
+        const line = (event.model ? event.model + " · " : "") + (event.millis / 1000).toFixed(1) + "s · ↑" + number(event.input) + " ↓" + number(event.output);
+        const meta = element("div", "meta", line);
+        meta.dir = "ltr";
+        follows(() => answerBox.after(meta));
+        answerBox = null;
+      }
+      drawMeter();
       break;
     case "tool": {
-      const node = element("div", "note", (t("tools")[event.name] || event.name) + " ");
+      lastTool = t("tools")[event.name] || event.name;
+      const node = element("div", "note", lastTool + " ");
       const detail = element("bdi", "", event.detail);
       detail.dir = "ltr";
       node.append(detail);
@@ -209,7 +282,7 @@ function show(event) {
       break;
     }
     case "tool_error":
-      withDetails(note("✗", "bad"), event.text);
+      withDetails(note("✗ " + lastTool, "bad"), event.text);
       break;
     case "checking":
       note(t("checking"));
@@ -263,7 +336,10 @@ function draw() {
   $("log").replaceChildren();
   answerBox = null;
   changes = [];
+  spent = { input: 0, output: 0, cost: 0 };
+  lastTurn = null;
   events.forEach(tryShow);
+  drawMeter();
   showChanges();
 }
 
@@ -328,11 +404,12 @@ function reloadPreview() {
 }
 
 function tab(name) {
-  for (const other of ["preview", "changes"]) {
+  for (const other of ["preview", "code", "changes"]) {
     $("tab-" + other).classList.toggle("on", other === name);
     $(other + "-pane").hidden = other !== name;
   }
   $("preview-tools").hidden = name !== "preview";
+  if (name === "code") loadFiles();
 }
 
 /* On a narrow screen the conversation and the app take turns. */
@@ -353,6 +430,7 @@ async function refresh() {
   applyTheme();
   applyLanguage();
   if (other) draw();
+  if (other && typeof redrawIde === "function") redrawIde();
   $("project-name-label").textContent = info.project ? info.project.name : t("choose");
   $("undo").disabled = !info.canUndo || info.busy;
   $("redo").disabled = !info.canRedo || info.busy;
@@ -360,6 +438,8 @@ async function refresh() {
   $("dev").hidden = !info.dev.available;
   $("dev").textContent = t(info.dev.running ? "stopApp" : "runApp");
   $("dev").title = info.dev.available || "";
+  $("devtools").hidden = !info.desktop;
+  editorBusy(info.busy);
   if (appUrl() !== before || !$("preview").src) reloadPreview();
   showChanges();
 }
@@ -471,7 +551,9 @@ $("task").onkeydown = (e) => {
   }
 };
 /* Not window.confirm: some desktop webviews do not show it. */
-function ask(question, detail) {
+function ask(question, detail, title = t("askTitle"), yes = t("allow")) {
+  $("confirm-title").textContent = title;
+  $("confirm-yes").textContent = yes;
   $("confirm-question").textContent = question;
   $("confirm-detail").textContent = detail;
   $("confirm").returnValue = "";
@@ -481,7 +563,9 @@ function ask(question, detail) {
   });
 }
 $("stop").onclick = () => api("stop").catch(failed);
-$("undo").onclick = () => api("undo").catch(failed);
+$("undo").onclick = async () => {
+  if (await ask(t("undoSure"), "", t("undo"), t("undo"))) api("undo").catch(failed);
+};
 $("redo").onclick = () => api("redo").catch(failed);
 $("dev").onclick = async () => {
   try {
@@ -580,6 +664,8 @@ async function follow() {
       if (news.epoch !== seen.epoch) {
         events = [];
         draw();
+        if (seen.epoch !== -1) forgetProject();
+        changedOnDisk = true;
       }
       events.push(...news.events);
       news.events.forEach(tryShow);
@@ -594,7 +680,12 @@ async function follow() {
       $("stop").hidden = $("working").hidden = !news.busy;
       $("send").disabled = news.busy;
       if (newer) await refresh();
-      if (changedOnDisk) reloadPreview();
+      if (changedOnDisk) {
+        reloadPreview();
+        loadFiles();
+        reloadBuffers();
+        if (!$("panel").hidden) loadProblems();
+      }
       changedOnDisk = false;
     } catch (error) {
       if (!lost) note(t(error.message === "403" ? "wrongAddress" : "offline"), "bad");
@@ -604,7 +695,8 @@ async function follow() {
   }
 }
 
-(async () => {
+// ide.js, which comes after this script, must be there first.
+addEventListener("DOMContentLoaded", async () => {
   applyTheme();
   applyLanguage();
   try {
@@ -615,4 +707,4 @@ async function follow() {
     note(error.message, "bad");
   }
   follow();
-})();
+});

@@ -40,6 +40,25 @@ pub fn find(id: &str) -> Result<Provider, String> {
 
 /// The ids of the models a provider offers.
 pub async fn models(provider: &Provider, key: Option<&str>) -> Result<Vec<String>, String> {
+    let mut ids: Vec<String> = listed(provider, key)
+        .await?
+        .iter()
+        .filter_map(|m| m["id"].as_str().map(str::to_string))
+        .collect();
+    ids.sort();
+    Ok(ids)
+}
+
+/// How many tokens `model` can hold at once, if the provider says.
+pub async fn context_length(provider: &Provider, key: Option<&str>, model: &str) -> Option<u64> {
+    let list = listed(provider, key).await.ok()?;
+    let entry = list.iter().find(|m| m["id"] == model)?;
+    ["context_length", "max_input_tokens", "context_window"]
+        .iter()
+        .find_map(|key| entry[key].as_u64())
+}
+
+async fn listed(provider: &Provider, key: Option<&str>) -> Result<Vec<Value>, String> {
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(60))
         .redirect(reqwest::redirect::Policy::none())
@@ -63,14 +82,7 @@ pub async fn models(provider: &Provider, key: Option<&str>) -> Result<Vec<String
         return Err(format!("{base} answered {}", response.status()));
     }
     let body: Value = response.json().await.map_err(|e| e.to_string())?;
-    let mut ids: Vec<String> = body["data"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|m| m["id"].as_str().map(str::to_string))
-        .collect();
-    ids.sort();
-    Ok(ids)
+    Ok(body["data"].as_array().cloned().unwrap_or_default())
 }
 
 #[cfg(test)]

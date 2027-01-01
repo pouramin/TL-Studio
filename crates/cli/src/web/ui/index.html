@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>TL Studio</title>
+<link rel="stylesheet" href="vendor.css">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
@@ -25,11 +26,22 @@
     <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/></symbol>
     <symbol id="i-desktop" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6m-3-4v4"/></symbol>
     <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6zM12 8v5m0 3v.01"/></symbol>
+    <symbol id="i-chevron-side" viewBox="0 0 24 24"><path d="m10 7 5 5-5 5"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM14 3v5h5"/></symbol>
+    <symbol id="i-file-plus" viewBox="0 0 24 24"><path d="M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM12 11v6m-3-3h6"/></symbol>
+    <symbol id="i-folder-plus" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 10.5v5M9.500 13h5"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="m7 9 3 3-3 3m6 0h4"/></symbol>
+    <symbol id="i-sidebar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16"/></symbol>
+    <symbol id="i-bug" viewBox="0 0 24 24"><rect x="8" y="8" width="8" height="11" rx="4"/><path d="M12 8V5M4 13h4m8 0h4M5 7l3.5 3M19 7l-3.5 3M5 20l3.500-3M19 20l-3.5-3"/></symbol>
   </defs>
 </svg>
 
 <header>
   <div class="brand"><span class="mark"><svg class="icon"><use href="#i-logo"/></svg></span><strong>TL Studio</strong></div>
+  <button id="chat-toggle" class="btn ghost square wide-only" type="button" data-title="toggleChat"><svg class="icon"><use href="#i-sidebar"/></svg></button>
   <button id="project-button" class="btn secondary" type="button">
     <svg class="icon"><use href="#i-folder"/></svg><span id="project-name-label"></span><svg class="icon small"><use href="#i-chevron"/></svg>
   </button>
@@ -62,6 +74,10 @@
         <button id="ask-no" class="btn ghost" type="button" data-t="deny"></button>
       </div>
     </div>
+    <div id="meter" class="meter" hidden>
+      <div class="meter-line"><bdi id="meter-model" dir="ltr"></bdi><span id="meter-numbers"></span></div>
+      <div id="meter-context" hidden><progress id="meter-bar" max="100" value="0"></progress><span id="meter-context-text"></span></div>
+    </div>
     <div id="working" class="working" hidden><span class="spinner"></span><span data-t="working"></span></div>
     <form id="composer">
       <div class="box">
@@ -76,14 +92,18 @@
     </form>
   </section>
 
+  <div id="chat-splitter" class="splitter vertical" role="separator"></div>
+
   <section id="side">
     <nav>
       <div class="segmented" role="tablist">
         <button id="tab-preview" type="button" class="tab on" role="tab" data-t="preview"></button>
+        <button id="tab-code" type="button" class="tab" role="tab" data-t="code"></button>
         <button id="tab-changes" type="button" class="tab" role="tab"><span data-t="changes"></span><span id="change-count" class="badge" hidden></span></button>
       </div>
       <span class="grow"></span>
       <div id="preview-tools" class="row">
+        <button id="devtools" class="btn ghost square" type="button" data-title="devtools" hidden><svg class="icon"><use href="#i-bug"/></svg></button>
         <button id="dev" class="btn secondary" type="button" hidden></button>
         <div class="segmented" id="device">
           <button type="button" class="tab on" data-device="desktop" data-title="desktop"><svg class="icon"><use href="#i-desktop"/></svg></button>
@@ -92,6 +112,7 @@
         <button id="reload" class="btn ghost square" type="button" data-title="reload"><svg class="icon"><use href="#i-reload"/></svg></button>
         <a id="open-app" class="btn ghost square" target="_blank" rel="noopener" data-title="openTab"><svg class="icon"><use href="#i-open"/></svg></a>
       </div>
+      <button id="panel-toggle" class="btn ghost square" type="button" data-title="panel"><svg class="icon"><use href="#i-terminal"/></svg></button>
     </nav>
     <div id="preview-pane">
       <div id="no-preview" class="empty">
@@ -109,6 +130,58 @@
       <iframe id="preview" title="preview" sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups" hidden></iframe>
     </div>
     <div id="changes-pane" hidden></div>
+    <div id="code-pane" hidden>
+      <div id="explorer">
+        <div class="tool-row">
+          <strong data-t="files"></strong><span class="grow"></span>
+          <button id="new-file" class="row-button" type="button" data-title="newFile"><svg class="icon"><use href="#i-file-plus"/></svg></button>
+          <button id="new-folder" class="row-button" type="button" data-title="newFolder"><svg class="icon"><use href="#i-folder-plus"/></svg></button>
+          <button id="refresh-files" class="row-button" type="button" data-title="reload"><svg class="icon"><use href="#i-reload"/></svg></button>
+        </div>
+        <div id="tree" dir="ltr"></div>
+        <p id="tree-note" class="hint"></p>
+      </div>
+      <div id="workbench">
+        <p id="editor-empty" class="empty" data-t="pickFile"></p>
+        <div id="editor-box" hidden>
+          <div id="file-tabs" class="tab-strip" dir="ltr"></div>
+          <div class="tool-row">
+            <button id="save" class="btn primary small" type="button" data-t="save"></button>
+            <button id="find" class="btn ghost small" type="button"><svg class="icon small"><use href="#i-search"/></svg><span data-t="find"></span></button>
+            <button id="full-check" class="btn ghost small" type="button" data-t="fullCheck"></button>
+            <span id="editor-note" class="hint"></span>
+          </div>
+          <div id="editor" dir="ltr"></div>
+        </div>
+      </div>
+    </div>
+    <div id="panel-splitter" class="splitter horizontal" role="separator" hidden></div>
+    <div id="panel" hidden>
+      <div class="tool-row">
+        <div class="segmented">
+          <button type="button" class="tab" data-panel="terminal" data-t="terminal"></button>
+          <button type="button" class="tab" data-panel="console"><span data-t="console"></span><span id="console-count" class="badge bad-badge" hidden></span></button>
+          <button type="button" class="tab" data-panel="problems"><span data-t="problems"></span><span id="problem-count" class="badge bad-badge" hidden></span></button>
+        </div>
+        <span class="grow"></span>
+        <button id="panel-close" class="row-button" type="button" data-title="close"><svg class="icon"><use href="#i-close"/></svg></button>
+      </div>
+      <div id="terminal-view" class="panel-view">
+        <div class="tool-row">
+          <div id="terminal-tabs" class="tab-strip"></div>
+          <button id="new-terminal" class="btn ghost small" type="button" data-t="newTerminal"></button>
+        </div>
+        <div id="terminal-boxes"></div>
+      </div>
+      <div id="console-view" class="panel-view" hidden>
+        <div id="console-list" class="lines"></div>
+        <button id="fix-console" class="btn secondary small" type="button" data-t="fixIt" hidden></button>
+      </div>
+      <div id="problems-view" class="panel-view" hidden>
+        <div id="problem-list" class="lines"></div>
+        <button id="fix-problems" class="btn secondary small" type="button" data-t="fixIt" hidden></button>
+      </div>
+    </div>
   </section>
 </main>
 
@@ -162,8 +235,9 @@
         <small class="hint" id="projects-dir" dir="auto"></small>
       </div>
       <div id="recent-block" class="field"><span data-t="recent"></span><div id="recent"></div></div>
+      <button type="button" id="choose-folder" class="btn secondary"><svg class="icon"><use href="#i-folder"/></svg><span data-t="chooseFolder"></span></button>
       <details class="more">
-        <summary data-t="openFolder"></summary>
+        <summary data-t="typePath"></summary>
         <div class="joined">
           <input id="project-path" dir="ltr">
           <button type="button" id="open-path" class="btn secondary" data-t="open"></button>
@@ -174,16 +248,37 @@
   </form>
 </dialog>
 
+<dialog id="name">
+  <form method="dialog">
+    <div class="dialog-head"><h2 id="name-title"></h2></div>
+    <div class="dialog-body"><input id="name-input" dir="ltr" autocomplete="off" autofocus></div>
+    <div class="dialog-foot">
+      <button value="ok" class="btn primary" data-t="ok"></button>
+      <button value="no" class="btn ghost" data-t="cancel" formnovalidate></button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="browse">
+  <div class="dialog-head"><h2 data-t="chooseFolder"></h2><button type="button" class="btn ghost square" data-close data-title="close"><svg class="icon"><use href="#i-close"/></svg></button></div>
+  <div class="dialog-body">
+    <bdi id="browse-path" class="hint" dir="ltr"></bdi>
+    <div id="browse-list"></div>
+    <p id="browse-note" class="hint bad" role="status"></p>
+  </div>
+  <div class="dialog-foot"><button id="browse-open" type="button" class="btn primary" data-t="useFolder"></button></div>
+</dialog>
+
 <dialog id="confirm">
   <form method="dialog">
-    <div class="dialog-head"><h2 data-t="askTitle"></h2></div>
+    <div class="dialog-head"><h2 id="confirm-title"></h2></div>
     <div class="dialog-body">
       <p id="confirm-question"></p>
       <pre id="confirm-detail" dir="ltr"></pre>
     </div>
     <div class="dialog-foot">
-      <button value="no" class="btn ghost" data-t="deny"></button>
-      <button value="yes" class="btn primary" data-t="allow"></button>
+      <button value="no" class="btn ghost" data-t="cancel"></button>
+      <button id="confirm-yes" value="yes" class="btn primary"></button>
     </div>
   </form>
 </dialog>
@@ -198,6 +293,9 @@
   <div class="dialog-foot"><button type="button" class="btn primary" data-close data-t="close" autofocus></button></div>
 </dialog>
 
+<script src="vendor.js"></script>
+<script src="markdown.js"></script>
 <script src="app.js"></script>
+<script src="ide.js"></script>
 </body>
 </html>

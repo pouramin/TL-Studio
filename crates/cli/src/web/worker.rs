@@ -87,6 +87,14 @@ fn show(shared: &Shared, event: Event) {
             shared.push(json!({"t": "tool_error", "text": text}));
         }
         Event::Result(_) => {}
+        Event::Turn(turn) => {
+            let usage = turn.usage;
+            shared.push(
+                json!({"t": "turn", "model": turn.model, "millis": turn.millis,
+                "input": usage.input + usage.cache_read + usage.cache_write,
+                "cached": usage.cache_read, "output": usage.output, "cost": turn.cost}),
+            );
+        }
         Event::Checking => shared.push(json!({"t": "checking"})),
         Event::Checked(check) => shared.push(json!({"t": "check", "label": check.label,
             "passed": check.passed, "output": check.output})),

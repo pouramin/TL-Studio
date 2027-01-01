@@ -7,7 +7,8 @@ version.workspace = true
 # The window around the web page. Left out of the default members: it needs
 # the system's webview libraries, which the command line program does not.
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["devtools"] }
+tauri-plugin-dialog = "2"
 tl-cli = { path = "../cli" }
 
 [build-dependencies]

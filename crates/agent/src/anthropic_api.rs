@@ -122,6 +122,9 @@ impl Conversation for Claude {
             output: message.usage.output_tokens.max(0) as u64,
         };
         let text = message.text();
+        let model = serde_json::to_value(&message.model)
+            .ok()
+            .and_then(|m| m.as_str().map(str::to_string));
         let next = match &message.stop_reason {
             Some(BetaStopReason::ToolUse) => Next::Tools(
                 message
@@ -144,7 +147,13 @@ impl Conversation for Claude {
         if !matches!(next, Next::Stopped(_)) {
             self.params = std::mem::replace(&mut self.params, empty()).add_message(message);
         }
-        Ok(Reply { text, next, usage })
+        Ok(Reply {
+            text,
+            next,
+            usage,
+            model,
+            cost: None,
+        })
     }
 
     fn add_user(&mut self, text: &str) {
