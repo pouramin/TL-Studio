@@ -64,7 +64,7 @@ impl Finding {
 
 pub struct Report {
     pub findings: Vec<Finding>,
-    /// False when no browser was found, so only the files were read.
+    /// False when no browser would open it, so only the files were read.
     pub opened: bool,
 }
 
@@ -86,7 +86,7 @@ impl Report {
         }
         if !self.opened {
             out.push_str(
-                "No Chrome or Edge found, so the page was not opened: only files were read.\n",
+                "No Chrome or Edge could be started, so the page was not opened: only files were read.\n",
             );
         }
         if out.is_empty() {
@@ -153,10 +153,12 @@ pub fn scan(dir: &Path, built: bool) -> Vec<Finding> {
     found
 }
 
-/// Where the person's Chrome or Edge is.
-pub fn browser() -> Option<PathBuf> {
+/// Where the person's Chrome or Edge is, best first. `TL_BROWSER` names one,
+/// or, naming no file, turns the browser off.
+pub fn browsers() -> Vec<PathBuf> {
     if let Some(chosen) = std::env::var_os("TL_BROWSER") {
-        return Some(chosen.into()).filter(|p: &PathBuf| p.is_file());
+        let chosen = PathBuf::from(chosen);
+        return Vec::from_iter(chosen.is_file().then_some(chosen));
     }
     let mut places: Vec<PathBuf> = Vec::new();
     if cfg!(windows) {
@@ -173,16 +175,17 @@ pub fn browser() -> Option<PathBuf> {
         }
     } else if let Some(path) = std::env::var_os("PATH") {
         for name in [
-            "chromium",
-            "chromium-browser",
             "google-chrome",
             "google-chrome-stable",
             "microsoft-edge",
+            "chromium",
+            "chromium-browser",
         ] {
             places.extend(std::env::split_paths(&path).map(|dir| dir.join(name)));
         }
     }
-    places.into_iter().find(|p| p.is_file())
+    places.retain(|p| p.is_file());
+    places
 }
 
 fn is_root() -> bool {
@@ -474,10 +477,15 @@ fn open(program: &Path, url: &str) -> Result<Vec<Finding>, String> {
 pub fn audit(project: &Path, dir: &Path) -> Result<Report, String> {
     let built = dir != project && project.join("package.json").is_file();
     let mut findings = scan(dir, built);
-    let program = browser();
-    if let Some(program) = &program {
+    let mut opened = false;
+    let programs = browsers();
+    if !programs.is_empty() {
         let url = site::serve(dir.to_path_buf()).map_err(|e| e.to_string())?;
-        findings.extend(open(program, &url)?);
+        // One that will not start is not the app's fault: try the next.
+        if let Some(found) = programs.iter().find_map(|p| open(p, &url).ok()) {
+            findings.extend(found);
+            opened = true;
+        }
     }
     // One broken loop must not bury everything else.
     let mut seen = std::collections::HashMap::new();
@@ -487,8 +495,5 @@ pub fn audit(project: &Path, dir: &Path) -> Result<Report, String> {
         *n <= MAX_PER_CODE
     });
     findings.sort_by_key(|f| !f.required());
-    Ok(Report {
-        findings,
-        opened: program.is_some(),
-    })
+    Ok(Report { findings, opened })
 }

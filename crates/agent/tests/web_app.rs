@@ -35,7 +35,7 @@ impl Drop for Project {
 }
 
 fn have_browser() -> bool {
-    let found = audit::browser().is_some();
+    let found = !audit::browsers().is_empty();
     assert!(
         found || std::env::var_os("TL_REQUIRE_BROWSER").is_none(),
         "no browser to test with"
@@ -92,6 +92,7 @@ fn every_template_passes_in_both_languages() {
             let project = Project::new(&format!("{name}-{language}"), &[]);
             templates::create(&project.0, name, language).unwrap();
             let report = project.report();
+            assert_eq!(report.opened, have_browser(), "{}", report.text());
             assert!(
                 report.findings.is_empty(),
                 "{name} {language}:\n{}",
