@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use tokio::process::{Child, Command};
 
 /// Folders in the home directory that building needs.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 const TOOLS: &[&str] = &[
     ".rustup",
     ".cargo/bin",
@@ -24,6 +25,7 @@ const TOOLS: &[&str] = &[
     ".config/git",
 ];
 /// Package and build caches, which builds write to.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 const CACHES: &[&str] = &[
     ".cargo/registry",
     ".cargo/git",
