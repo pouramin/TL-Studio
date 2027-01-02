@@ -35,6 +35,14 @@ const STRINGS = {
     discardSure: "تغییرات ذخیره‌نشده دور ریخته شود؟", discard: "دور بریز", changedElsewhere: "این فایل بیرون از ویرایشگر تغییر کرده. نسخه‌ی شما جایگزینش شود؟", overwrite: "جایگزین کن",
     terminal: "ترمینال", newTerminal: "ترمینال جدید", shellEnded: "[پوسته بسته شد]", console: "کنسول", problems: "خطاها", panel: "ترمینال، کنسول و خطاها", noProblems: "خطایی پیدا نشد.",
     noConsole: "برنامه‌ی داخل پیش‌نمایش هنوز چیزی ننوشته و خطایی نداده.", fixIt: "ایجنت درستش کند", fixThese: "این خطاها را پیدا و رفع کن:", syntaxError: "اینجا نحو کد درست نیست؛ همین‌جا و کمی قبلش را ببین.", missingHere: "اینجا «$» کم است.",
+    freeModels: "مدل‌های رایگان", searchProviders: "جستجوی سرویس یا مدل", updateList: "به‌روزرسانی فهرست", updatedAt: "آخرین به‌روزرسانی:", offersOffline: "پایگاه مدل‌ها در دسترس نیست؛ سرویس‌های شناخته‌شده نشان داده می‌شوند.",
+    freeCount: "$ مدل رایگان", free: "رایگان", connected: "متصل", connectIt: "اتصال", useIt: "استفاده", pasteKey: "کلید را اینجا بچسبانید", getKey: "گرفتن کلید ↗", getProgram: "دریافت برنامه ↗", openDocs: "رفتن به سایت ↗",
+    pickedFree: "یک مدل رایگان انتخاب شد. می‌توانید از فهرست عوضش کنید.", pickModel: "وصل شد. یک مدل از فهرست انتخاب و ذخیره کنید.",
+    groupConnected: "متصل‌شده‌ها", groupTier: "دارای سهم رایگان", groupTierWhy: "حساب رایگان بسازید، کلید بگیرید و بچسبانید. سقف و شرایط رایگان را خود سرویس تعیین می‌کند و ممکن است عوض شود.",
+    groupLocal: "روی کامپیوتر خودتان", groupLocalWhy: "بدون اینترنت و بدون سقف، ولی رم و پردازنده‌ی قوی می‌خواهد.",
+    groupFound: "پیدا شده توسط برنامه (بررسی‌نشده)", groupFoundWhy: "از پایگاه عمومی models.dev. ما این‌ها را بررسی نکرده‌ایم و کد و درخواست‌های شما به سرور آن‌ها فرستاده می‌شود؛ پیش از ثبت‌نام سایتشان را ببینید.",
+    foundSure: "این سرویس را بررسی نکرده‌ایم. کد و درخواست‌های شما به این نشانی فرستاده می‌شود. وصل شود؟",
+    offerAbout: { openrouter: "یک کلید برای مدل‌های بسیار؛ مدل‌هایی با «:free» هزینه ندارند.", groq: "پاسخ بسیار سریع.", google: "مدل‌های Gemini با سهم رایگان.", cerebras: "پاسخ بسیار سریع.", mistral: "مدل‌های Mistral؛ طرح رایگان برای آزمایش.", nvidia: "مدل‌های متنوع به‌صورت آزمایشی رایگان.", huggingface: "اعتبار رایگان اندک ماهانه.", ollama: "اول Ollama را نصب و یک مدل دانلود کنید.", lmstudio: "اول LM Studio را باز و سرور آن را روشن کنید." },
     searchHold: "جستجو در همه‌ی فایل‌ها", replaceHold: "جایگزین با", replaceAll: "جایگزینی همه", matchCase: "حساس به بزرگی حروف", wholeWord: "فقط کلمه‌ی کامل", regex: "عبارت منظم",
     foundCount: "$1 مورد در $2 فایل", foundCut: "(فهرست کامل نیست؛ جستجو را دقیق‌تر کنید)", foundNone: "چیزی پیدا نشد.", saveFirst: "اول تغییرهای ذخیره‌نشده را ذخیره کنید.",
     replaceSure: "$1 مورد در $2 فایل جایگزین شود؟ با «برگرداندن» قابل بازگشت است.", replaced: "$ مورد جایگزین شد.",
@@ -88,6 +96,14 @@ const STRINGS = {
     discardSure: "Throw away the unsaved changes?", discard: "Throw away", changedElsewhere: "This file changed outside the editor. Replace it with yours?", overwrite: "Replace",
     terminal: "Terminal", newTerminal: "New terminal", shellEnded: "[the shell ended]", console: "Console", problems: "Problems", panel: "Terminal, console and problems", noProblems: "No problems found.",
     noConsole: "The app in the preview has printed nothing and broken nothing yet.", fixIt: "Let the agent fix it", fixThese: "Find and fix these errors:", syntaxError: "The syntax is wrong here; look here and just before.", missingHere: "“$” is missing here.",
+    freeModels: "Free models", searchProviders: "Search a provider or model", updateList: "Update the list", updatedAt: "Last updated:", offersOffline: "The model database cannot be reached; the providers we know are listed.",
+    freeCount: "$ free models", free: "free", connected: "connected", connectIt: "Connect", useIt: "Use", pasteKey: "Paste the key here", getKey: "Get a key ↗", getProgram: "Get the program ↗", openDocs: "Open the site ↗",
+    pickedFree: "A free model was chosen. You can change it from the list.", pickModel: "Connected. Pick a model from the list and save.",
+    groupConnected: "Connected", groupTier: "With a free allowance", groupTierWhy: "Make a free account, get a key and paste it. The provider sets the limits and terms, and may change them.",
+    groupLocal: "On your own computer", groupLocalWhy: "No internet and no limit, but it needs plenty of memory and processor.",
+    groupFound: "Found by the program (unchecked)", groupFoundWhy: "From the public database models.dev. We have not checked these, and your code and requests go to their servers; look at their site before signing up.",
+    foundSure: "We have not checked this provider. Your code and requests will be sent to this address. Connect?",
+    offerAbout: { openrouter: "One key for many models; those ending in “:free” cost nothing.", groq: "Very fast answers.", google: "Gemini models with a free allowance.", cerebras: "Very fast answers.", mistral: "Mistral models; a free plan for trying.", nvidia: "Many models, free for trial.", huggingface: "A small free credit each month.", ollama: "Install Ollama and download a model first.", lmstudio: "Open LM Studio and start its server first." },
     searchHold: "Search all files", replaceHold: "Replace with", replaceAll: "Replace all", matchCase: "Match case", wholeWord: "Whole word", regex: "Regular expression",
     foundCount: "$1 matches in $2 files", foundCut: "(the list is cut; narrow the search)", foundNone: "Nothing found.", saveFirst: "Save your unsaved changes first.",
     replaceSure: "Replace $1 matches in $2 files? “Undo” takes it back.", replaced: "$ matches replaced.",
@@ -493,9 +509,12 @@ function showModels(models) {
   list.replaceChildren(
     ...models
       .filter((m) => m.toLowerCase().includes(typed))
+      // The free ones first.
+      .sort((a, b) => freeModels.has(b) - freeModels.has(a))
       .slice(0, 200)
       .map((m) => {
         const button = element("button", "", m);
+        if (freeModels.has(m)) button.append(element("span", "badge good-badge", t("free")));
         button.type = "button";
         button.onclick = () => {
           $("model").value = m;
@@ -507,12 +526,14 @@ function showModels(models) {
   list.hidden = !list.children.length;
 }
 let models = [];
+let freeModels = new Set();
 
 function openSettings() {
   $("lang").value = lang;
   $("theme").value = theme;
   delete $("model").dataset.filter;
   models = [];
+  freeModels = new Set();
   $("settings-note").textContent = "";
   fillProviders();
   $("settings").showModal();
@@ -623,7 +644,9 @@ $("lang").onchange = async () => {
 $("load-models").onclick = async () => {
   $("settings-note").textContent = t("loading");
   try {
-    ({ models } = await api("models", { provider: $("provider").value, key: $("key").value }));
+    const listed = await api("models", { provider: $("provider").value, key: $("key").value });
+    models = listed.models;
+    freeModels = new Set(listed.free);
     delete $("model").dataset.filter;
     showModels(models);
     $("settings-note").textContent = models.length.toLocaleString(lang) + t("modelsFound");

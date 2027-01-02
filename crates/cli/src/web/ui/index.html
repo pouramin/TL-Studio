@@ -61,6 +61,7 @@
         <span class="mark big"><svg class="icon"><use href="#i-logo"/></svg></span>
         <h1 data-t="welcomeTitle"></h1>
         <p data-t="welcomeText"></p>
+        <button id="welcome-free" type="button" class="btn secondary" data-t="freeModels"></button>
         <div id="ideas"></div>
       </div>
       <div id="log" aria-live="polite"></div>
@@ -261,6 +262,7 @@
         </label>
       </div>
       <label class="field"><span data-t="service"></span><select id="provider" autofocus></select></label>
+      <button type="button" id="free-button" class="btn secondary" data-t="freeModels"></button>
       <label class="field" id="key-row"><span data-t="key"></span>
         <input id="key" type="password" autocomplete="off" dir="ltr">
         <small class="hint" id="key-hint"></small>
@@ -279,6 +281,18 @@
       <button class="btn primary" data-t="save"></button>
     </div>
   </form>
+</dialog>
+
+<dialog id="offers">
+  <div class="dialog-head"><h2 data-t="freeModels"></h2><button type="button" class="btn ghost square" data-close data-title="close"><svg class="icon"><use href="#i-close"/></svg></button></div>
+  <div class="dialog-body">
+    <div class="joined">
+      <input id="offers-search" dir="auto" autocomplete="off" data-hold="searchProviders">
+      <button type="button" id="offers-refresh" class="btn secondary small" data-t="updateList"></button>
+    </div>
+    <p id="offers-note" class="hint" role="status"></p>
+    <div id="offers-list"></div>
+  </div>
 </dialog>
 
 <dialog id="projects">
@@ -381,5 +395,6 @@
 <script src="app.js"></script>
 <script src="ide.js"></script>
 <script src="tools.js"></script>
+<script src="offers.js"></script>
 </body>
 </html>

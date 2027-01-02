@@ -7,6 +7,7 @@ mod files;
 mod git;
 mod ide;
 mod intel;
+mod offers;
 mod preview;
 mod search;
 mod terminal;
@@ -39,6 +40,7 @@ const VENDOR_STYLE: &str = include_str!("ui/vendor/vendor.css");
 const VENDOR_LICENCES: &str = include_str!("ui/vendor/LICENSES.txt");
 const IDE: &str = include_str!("ui/ide.js");
 const TOOLS: &str = include_str!("ui/tools.js");
+const OFFERS: &str = include_str!("ui/offers.js");
 const MARKDOWN: &str = include_str!("ui/markdown.js");
 /// Room for a whole file from the editor.
 const MAX_BODY: u64 = 5_000_000;
@@ -423,8 +425,9 @@ fn act(shared: &Arc<Shared>, preview_port: u16, path: &str, body: Value) -> Resu
             shared.end(&root);
             done?;
         }
+        "/api/offers" => return Ok(offers::list(body["refresh"] == true)),
         "/api/connect" => {
-            let provider = providers::find(&text("provider"))?;
+            let provider = offers::adopt(&text("provider"))?;
             let key = text("key").trim().to_string();
             let mut kept = None;
             if provider.key_env.is_some() {
@@ -455,7 +458,14 @@ fn act(shared: &Arc<Shared>, preview_port: u16, path: &str, body: Value) -> Resu
             let key = Some(text("key"))
                 .filter(|k| !k.trim().is_empty())
                 .or_else(|| store::key(&provider));
-            return Ok(json!({"models": list_models(&provider, key.as_deref())?}));
+            let (models, mut free) = list_models(&provider, key.as_deref())?;
+            // What the provider says, and what the database says of those it
+            // lists.
+            free.extend(offers::free_models(&provider.id));
+            free.retain(|id| models.contains(id));
+            free.sort();
+            free.dedup();
+            return Ok(json!({"models": models, "free": free}));
         }
         "/api/settings" => {
             let mut settings = store::web_settings();
@@ -505,12 +515,16 @@ fn act(shared: &Arc<Shared>, preview_port: u16, path: &str, body: Value) -> Resu
     Ok(json!({}))
 }
 
-fn list_models(provider: &providers::Provider, key: Option<&str>) -> Result<Vec<String>, String> {
+/// All the models, and those the provider prices at nothing.
+fn list_models(
+    provider: &providers::Provider,
+    key: Option<&str>,
+) -> Result<(Vec<String>, Vec<String>), String> {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .map_err(|e| e.to_string())?
-        .block_on(providers::models(provider, key))
+        .block_on(providers::priced_models(provider, key))
 }
 
 fn answer(shared: &Arc<Shared>, ports: (u16, u16), mut request: Request) {
@@ -543,6 +557,7 @@ fn answer(shared: &Arc<Shared>, ports: (u16, u16), mut request: Request) {
             "/app.css" => Some((STYLE.as_bytes(), "app.css")),
             "/ide.js" => Some((IDE.as_bytes(), "ide.js")),
             "/tools.js" => Some((TOOLS.as_bytes(), "tools.js")),
+            "/offers.js" => Some((OFFERS.as_bytes(), "offers.js")),
             "/markdown.js" => Some((MARKDOWN.as_bytes(), "markdown.js")),
             "/vendor.js" => Some((VENDOR, "vendor.js")),
             "/vendor.css" => Some((VENDOR_STYLE.as_bytes(), "vendor.css")),

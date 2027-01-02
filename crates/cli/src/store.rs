@@ -158,6 +158,38 @@ pub fn save_defaults(defaults: &Defaults) -> Result<(), String> {
     write_private(&config_dir()?.join("config.json"), &content.to_string())
 }
 
+/// Providers the person added from those found, each with the address their
+/// key was given to: a later database never changes where it goes.
+pub fn load_added_providers() {
+    let list = config_dir().map(|d| read_json(&d.join("providers.json")));
+    if let Ok(list) = list
+        && let Ok(added) = serde_json::from_value::<Vec<Provider>>(list)
+    {
+        tl_agent::providers::register(added);
+    }
+}
+
+pub fn add_provider(provider: Provider) -> Result<(), String> {
+    let path = config_dir()?.join("providers.json");
+    let mut list: Vec<Provider> = serde_json::from_value(read_json(&path)).unwrap_or_default();
+    if !list.iter().any(|p| p.id == provider.id) {
+        list.push(provider.clone());
+        let text = serde_json::to_string(&list).map_err(|e| e.to_string())?;
+        write_private(&path, &text)?;
+    }
+    tl_agent::providers::register(vec![provider]);
+    Ok(())
+}
+
+/// What was last read from the model database, and when.
+pub fn offers_cache() -> Value {
+    config_dir().map_or(Value::Null, |d| read_json(&d.join("offers.json")))
+}
+
+pub fn save_offers_cache(value: &Value) -> Result<(), String> {
+    write_private(&config_dir()?.join("offers.json"), &value.to_string())
+}
+
 /// What is remembered about one project.
 pub fn project_dir(root: &Path) -> Result<PathBuf, String> {
     let key = tl_agent::checkpoint::project_key(root);

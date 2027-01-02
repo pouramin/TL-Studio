@@ -1,18 +1,19 @@
 //! The providers this build knows, read from `providers.json`, and the models
 //! each one offers, asked from the provider itself.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::sync::RwLock;
 use std::time::Duration;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Protocol {
     Anthropic,
     Openai,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct Provider {
     pub id: String,
     pub name: String,
@@ -22,10 +23,38 @@ pub struct Provider {
     pub key_env: Option<String>,
     /// Used when the person names no model.
     pub model: Option<String>,
+    /// The page where a key is made.
+    #[serde(default)]
+    pub key_url: Option<String>,
+    /// `tier`: a free allowance; `local`: runs on this computer.
+    #[serde(default)]
+    pub free: Option<String>,
+}
+
+/// Providers the person added to those the build knows.
+static ADDED: RwLock<Vec<Provider>> = RwLock::new(Vec::new());
+
+fn built_in() -> Vec<Provider> {
+    serde_json::from_str(include_str!("../providers.json")).expect("providers.json is valid")
+}
+
+/// Adds providers for this run. One the build knows is never replaced, and a
+/// key goes only over `https`.
+pub fn register(added: Vec<Provider>) {
+    let known = built_in();
+    let mut list = ADDED.write().expect("not poisoned");
+    for provider in added {
+        let taken = known.iter().chain(list.iter()).any(|p| p.id == provider.id);
+        if !taken && provider.base_url.starts_with("https://") {
+            list.push(provider);
+        }
+    }
 }
 
 pub fn all() -> Vec<Provider> {
-    serde_json::from_str(include_str!("../providers.json")).expect("providers.json is valid")
+    let mut all = built_in();
+    all.extend(ADDED.read().expect("not poisoned").iter().cloned());
+    all
 }
 
 pub fn find(id: &str) -> Result<Provider, String> {
@@ -40,19 +69,42 @@ pub fn find(id: &str) -> Result<Provider, String> {
 
 /// The ids of the models a provider offers.
 pub async fn models(provider: &Provider, key: Option<&str>) -> Result<Vec<String>, String> {
-    let mut ids: Vec<String> = listed(provider, key)
-        .await?
-        .iter()
-        .filter_map(|m| m["id"].as_str().map(str::to_string))
-        .collect();
+    Ok(priced_models(provider, key).await?.0)
+}
+
+/// The ids of the models, and those the provider itself prices at nothing.
+pub async fn priced_models(
+    provider: &Provider,
+    key: Option<&str>,
+) -> Result<(Vec<String>, Vec<String>), String> {
+    let list = listed(provider, key).await?;
+    let mut ids = Vec::new();
+    let mut free = Vec::new();
+    for model in &list {
+        // Google writes its ids as `models/name`.
+        let Some(id) = model["id"].as_str() else {
+            continue;
+        };
+        let id = id.strip_prefix("models/").unwrap_or(id).to_string();
+        let zero = |side: &str| model["pricing"][side].as_str() == Some("0");
+        if zero("prompt") && zero("completion") {
+            free.push(id.clone());
+        }
+        ids.push(id);
+    }
     ids.sort();
-    Ok(ids)
+    free.sort();
+    Ok((ids, free))
 }
 
 /// How many tokens `model` can hold at once, if the provider says.
 pub async fn context_length(provider: &Provider, key: Option<&str>, model: &str) -> Option<u64> {
     let list = listed(provider, key).await.ok()?;
-    let entry = list.iter().find(|m| m["id"] == model)?;
+    let entry = list.iter().find(|m| {
+        m["id"]
+            .as_str()
+            .is_some_and(|id| id.strip_prefix("models/").unwrap_or(id) == model)
+    })?;
     ["context_length", "max_input_tokens", "context_window"]
         .iter()
         .find_map(|key| entry[key].as_u64())

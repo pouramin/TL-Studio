@@ -47,6 +47,7 @@ impl Desktop {
     /// environment.
     pub fn start() -> Result<Self, String> {
         shell_path();
+        store::load_added_providers();
         Ok(Self(agent::web_running(None, &[])?.0))
     }
 
@@ -109,6 +110,7 @@ fn shell_path() {
 }
 
 fn run(mut args: Vec<String>) -> Result<(), String> {
+    store::load_added_providers();
     let mut root = PathBuf::from(".");
     let mut chosen = None;
     if args.first().is_some_and(|a| a == "--root") {
