@@ -3,12 +3,43 @@
 // here. Uses what app.js declares.
 
 let offers = null;
+let trials = {};
+
+function trialLine(model, result) {
+  const line = element("p", result.passed ? "hint good" : "hint bad", outcomeText(model, result));
+  line.dir = "auto";
+  return line;
+}
+
+// Tries a few of a provider's free models, one after another.
+async function testFree(offer, button, results) {
+  button.disabled = true;
+  results.replaceChildren(element("p", "hint", t("testing")));
+  try {
+    const listed = await api("models", { provider: offer.id });
+    const wanted = (listed.free.length ? listed.free : offer.models.filter((m) => listed.models.includes(m))).slice(0, 3);
+    if (!wanted.length) throw new Error(t("noFreeToTest"));
+    results.replaceChildren();
+    for (const model of wanted) {
+      const waiting = element("p", "hint", model + " — " + t("testing"));
+      waiting.dir = "auto";
+      results.append(waiting);
+      const result = await api("trial", { provider: offer.id, model });
+      (trials[offer.id] ||= {})[model] = result;
+      waiting.replaceWith(trialLine(model, result));
+    }
+  } catch (error) {
+    results.replaceChildren(element("p", "hint bad", error.message));
+  }
+  button.disabled = false;
+}
 
 async function openOffers(refresh) {
   if (!$("offers").open) $("offers").showModal();
   $("offers-note").textContent = t("loading");
   try {
     offers = await api("offers", { refresh: !!refresh });
+    trials = (await api("trials")) || {};
   } catch (error) {
     $("offers-note").textContent = error.message;
     return;
@@ -50,6 +81,14 @@ function offerCard(offer) {
   }
   if (offer.needsKey && !offer.connected) act.append(key);
   act.append(use);
+  const results = element("div", "trials");
+  if (offer.connected) {
+    const test = element("button", "btn secondary small", t("testFree"));
+    test.type = "button";
+    test.onclick = () => testFree(offer, test, results);
+    act.append(test);
+  }
+  for (const [model, result] of Object.entries(trials[offer.id] || {})) results.append(trialLine(model, result));
   const form = element("form");
   form.append(act, note);
   form.onsubmit = async (e) => {
@@ -69,7 +108,7 @@ function offerCard(offer) {
     }
     use.disabled = false;
   };
-  card.append(form);
+  card.append(form, results);
   return card;
 }
 

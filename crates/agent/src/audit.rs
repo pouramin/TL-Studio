@@ -5,6 +5,7 @@
 use crate::site;
 use ignore::WalkBuilder;
 use regex::Regex;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
@@ -410,8 +411,55 @@ fn problem(message: &Value, origin: &str) -> Option<Finding> {
     }
 }
 
-/// Opens `url` at the width of a phone and reports what is wrong.
-fn open(program: &Path, url: &str) -> Result<Vec<Finding>, String> {
+/// A page opened at the width of a phone, with what went wrong so far.
+struct Page {
+    browser: Browser,
+    session: String,
+    url: String,
+    found: Vec<Finding>,
+}
+
+impl Page {
+    /// Reads what the page says until it has been quiet for `quiet`.
+    fn settle(&mut self, loading: bool, quiet: Duration) -> Result<bool, String> {
+        let mut loaded = !loading;
+        let started = Instant::now();
+        let mut last = Instant::now();
+        while started.elapsed() < LOAD_LIMIT && !(loaded && last.elapsed() > quiet) {
+            if let Some(message) = self.browser.read()? {
+                // A page that never stops talking still ends at the limit.
+                last = Instant::now();
+                loaded |= message["method"] == "Page.loadEventFired";
+                self.found.extend(problem(&message, &self.url));
+            }
+        }
+        Ok(loaded)
+    }
+
+    fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
+        let (found, url) = (&mut self.found, &self.url);
+        self.browser
+            .call(Some(&self.session), method, params, &mut |m| {
+                found.extend(problem(m, url));
+            })
+    }
+
+    fn evaluate(&mut self, expression: &str) -> Result<String, String> {
+        let result = self.call(
+            "Runtime.evaluate",
+            json!({"expression": expression, "returnByValue": true, "timeout": 5000}),
+        )?;
+        if result["exceptionDetails"].is_object() {
+            return Err("the page could not be examined".into());
+        }
+        Ok(result["result"]["value"]
+            .as_str()
+            .unwrap_or_default()
+            .into())
+    }
+}
+
+fn load(program: &Path, url: &str) -> Result<Page, String> {
     let mut browser = Browser::start(program)?;
     let ignore = &mut |_: &Value| {};
     let target = browser.call(
@@ -430,51 +478,55 @@ fn open(program: &Path, url: &str) -> Result<Vec<Finding>, String> {
         .as_str()
         .ok_or("browser: no session")?
         .to_string();
-    let session = Some(session.as_str());
+    let mut page = Page {
+        browser,
+        session,
+        url: url.into(),
+        found: Vec::new(),
+    };
     for method in [
         "Runtime.enable",
         "Log.enable",
         "Network.enable",
         "Page.enable",
     ] {
-        browser.call(session, method, json!({}), ignore)?;
+        page.call(method, json!({}))?;
     }
-    browser.call(
-        session,
+    page.call(
         "Emulation.setDeviceMetricsOverride",
         json!({"width": 375, "height": 800, "deviceScaleFactor": 1, "mobile": false}),
-        ignore,
     )?;
-
-    let mut found = Vec::new();
+    // A question in a window of its own would stop everything.
+    page.call(
+        "Page.addScriptToEvaluateOnNewDocument",
+        json!({"source": "window.alert=()=>{};window.confirm=()=>true;window.prompt=()=>''"}),
+    )?;
     let mut loaded = false;
-    let mut last = Instant::now();
-    let mut note = |message: &Value, loaded: &mut bool| {
-        *loaded |= message["method"] == "Page.loadEventFired";
-        found.extend(problem(message, url));
-    };
-    browser.call(session, "Page.navigate", json!({"url": url}), &mut |m| {
-        note(m, &mut loaded)
-    })?;
-    let started = Instant::now();
-    while started.elapsed() < LOAD_LIMIT && !(loaded && last.elapsed() > QUIET) {
-        if let Some(message) = browser.read()? {
-            // A page that never stops talking still ends at the limit.
-            last = Instant::now();
-            note(&message, &mut loaded);
-        }
+    {
+        let (found, url) = (&mut page.found, &page.url);
+        page.browser.call(
+            Some(&page.session),
+            "Page.navigate",
+            json!({"url": url}),
+            &mut |m| {
+                loaded |= m["method"] == "Page.loadEventFired";
+                found.extend(problem(m, url));
+            },
+        )?;
     }
-    if !loaded {
-        found.push(Finding::new("E1", "the page did not finish loading"));
+    if !page.settle(!loaded, QUIET)? {
+        page.found
+            .push(Finding::new("E1", "the page did not finish loading"));
     }
-    let result = browser.call(
-        session,
-        "Runtime.evaluate",
-        json!({"expression": include_str!("audit.js"), "returnByValue": true, "timeout": 5000}),
-        ignore,
-    )?;
-    let list: Vec<Value> = serde_json::from_str(result["result"]["value"].as_str().unwrap_or("[]"))
-        .map_err(|e| format!("browser: {e}"))?;
+    Ok(page)
+}
+
+/// Opens `url` and reports what is wrong.
+fn open(program: &Path, url: &str) -> Result<Vec<Finding>, String> {
+    let mut page = load(program, url)?;
+    let value = page.evaluate(include_str!("audit.js"))?;
+    let list: Vec<Value> = serde_json::from_str(&value).map_err(|e| format!("browser: {e}"))?;
+    let mut found = std::mem::take(&mut page.found);
     found.extend(list.iter().map(|f| {
         Finding::new(
             f["code"].as_str().unwrap_or_default(),
@@ -482,6 +534,82 @@ fn open(program: &Path, url: &str) -> Result<Vec<Finding>, String> {
         )
     }));
     Ok(found)
+}
+
+/// One thing to do in the app, or to expect of it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Step {
+    /// `click`, `type`, `enter`, `reload`, `expect` or `expect_gone`.
+    pub action: String,
+    /// A CSS selector, or the words on or beside the thing.
+    #[serde(default)]
+    pub target: String,
+    #[serde(default)]
+    pub value: String,
+}
+
+pub const MAX_STEPS: usize = 30;
+
+fn describe(step: &Step) -> String {
+    let short = |t: &str| t.chars().take(60).collect::<String>();
+    let (target, value) = (short(&step.target), short(&step.value));
+    match step.action.as_str() {
+        "type" => format!("type “{value}” into {target}"),
+        "expect" => format!("see “{value}”"),
+        "expect_gone" => format!("no longer see “{value}”"),
+        "reload" => "reload the page".into(),
+        action => format!("{action} {target}"),
+    }
+}
+
+/// Does the steps in a real browser, stopping at the first that fails. Says
+/// how each went, and whether all of them worked without errors in the page.
+pub fn try_app(dir: &Path, steps: &[Step]) -> Result<(bool, String), String> {
+    if steps.is_empty() || steps.len() > MAX_STEPS {
+        return Err(format!("give 1 to {MAX_STEPS} steps"));
+    }
+    if !steps.iter().any(|s| s.action.starts_with("expect")) {
+        return Err("include at least one expect step, or nothing is shown to work".into());
+    }
+    let url = site::serve(dir.to_path_buf()).map_err(|e| e.to_string())?;
+    let mut page = browsers()
+        .iter()
+        .find_map(|p| load(p, &url).ok())
+        .ok_or("no Chrome or Edge could be started, so the app was not tried")?;
+    let mut report = String::new();
+    let mut passed = true;
+    for step in steps {
+        let why = if step.action == "reload" {
+            page.call("Page.reload", json!({}))?;
+            page.settle(true, QUIET)?;
+            String::new()
+        } else {
+            let argument = serde_json::to_string(step).map_err(|e| e.to_string())?;
+            let script = format!("({})({argument})", include_str!("try_app.js").trim_end());
+            // What is expected may take a moment to appear.
+            let mut why = page.evaluate(&script)?;
+            let until = Instant::now() + Duration::from_secs(3);
+            while !why.is_empty() && step.action.starts_with("expect") && Instant::now() < until {
+                page.settle(false, Duration::from_millis(200))?;
+                why = page.evaluate(&script)?;
+            }
+            page.settle(false, Duration::from_millis(150))?;
+            why
+        };
+        if why.is_empty() {
+            report.push_str(&format!("✓ {}\n", describe(step)));
+        } else {
+            report.push_str(&format!("✗ {}: {why}\n", describe(step)));
+            passed = false;
+            break;
+        }
+    }
+    let errors: Vec<&Finding> = page.found.iter().filter(|f| f.required()).collect();
+    for error in errors.iter().take(MAX_PER_CODE) {
+        report.push_str(&format!("✗ error in the page: {}\n", error.detail));
+        passed = false;
+    }
+    Ok((passed, report))
 }
 
 /// Checks the web app in the folder `dir`, which `site::site_root` gave.

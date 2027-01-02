@@ -262,7 +262,7 @@ pub(crate) enum Chat {
 pub(crate) struct Setup {
     pub provider: Provider,
     pub model: String,
-    key: Option<String>,
+    pub key: Option<String>,
 }
 
 impl Chat {

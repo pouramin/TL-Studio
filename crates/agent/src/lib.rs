@@ -17,6 +17,7 @@ pub mod sandbox;
 pub mod site;
 pub mod templates;
 pub mod tools;
+pub mod trial;
 
 use serde_json::Value;
 

@@ -1,14 +1,16 @@
 //! One task from the page, run to its end on its own thread.
 
 use super::Shared;
-use crate::agent::{open_chat, setup};
+use super::models::{self, Pick};
+use crate::agent::{Chat, Options, Setup, open_chat, setup};
 use crate::store;
 use serde_json::{Value, json};
 use similar::TextDiff;
 use std::path::Path;
 use std::sync::Arc;
 use tl_agent::checkpoint::{Change, Checkpoints};
-use tl_agent::tools::Toolbox;
+use tl_agent::providers::{self, Protocol};
+use tl_agent::tools::{TRIAL, Toolbox};
 use tl_agent::{Conversation, End, Event, Limits, run_checked};
 
 const MAX_DIFF_LINES: usize = 400;
@@ -34,7 +36,10 @@ fn extra(language: &str) -> String {
          on every field, keep the person's data (localStorage unless there is a server), show \
          it with textContent, and never hold a key or password. Make it look finished: one \
          font, a small palette with readable contrast, even spacing, styled buttons and fields, \
-         and a friendly message where a list is still empty."
+         and a friendly message where a list is still empty. After building or changing what the \
+         app does, prove it with try_app: add or change something as a person would, expect to \
+         see it, reload, and expect it again if it should be kept. Fix what fails, and do not \
+         claim that something works which was not tried."
     )
 }
 
@@ -88,7 +93,13 @@ fn show(shared: &Shared, event: Event) {
             let text: String = result.content.chars().take(500).collect();
             shared.push(json!({"t": "tool_error", "text": text}));
         }
-        Event::Result(_) => {}
+        Event::Result(result) => {
+            if let Some(trial) = result.content.strip_prefix(TRIAL) {
+                let (verdict, steps) = trial.split_once('\n').unwrap_or((trial, ""));
+                shared.push(json!({"t": "trial", "passed": verdict == "passed",
+                    "steps": steps.trim_end()}));
+            }
+        }
         Event::Turn(turn) => {
             let usage = turn.usage;
             shared.push(
@@ -103,6 +114,29 @@ fn show(shared: &Shared, event: Event) {
     }
 }
 
+/// The same conversation with the next model that can be used.
+fn move_on(
+    chat: &Chat,
+    options: &Options,
+    used: &[Pick],
+    first: &str,
+    language: &str,
+) -> Option<(Setup, Chat)> {
+    let mut history = chat.history().ok()?;
+    models::portable(&mut history);
+    models::backups(used).into_iter().find_map(|pick| {
+        let provider = providers::find(&pick.provider).ok()?;
+        let setup = Setup {
+            key: store::key(&provider),
+            provider,
+            model: pick.model,
+        };
+        let mut next = open_chat(options, &setup, first, true, &extra(language)).ok()?;
+        next.restore(history.clone()).ok()?;
+        Some((setup, next))
+    })
+}
+
 pub(super) fn run(shared: &Arc<Shared>, root: &Path, text: &str) -> Result<(), String> {
     let (mut options, language) = shared.options();
     let stop = shared.stop_signal();
@@ -111,13 +145,29 @@ pub(super) fn run(shared: &Arc<Shared>, root: &Path, text: &str) -> Result<(), S
         .provider
         .clone()
         .or_else(|| store::defaults().provider);
-    // A history cannot move to another provider: a new conversation starts.
-    let saved = saved.filter(|s| wanted.as_ref().is_none_or(|w| *w == s.provider));
+    // A history moves between providers that speak the same protocol; otherwise
+    // a new conversation starts.
+    let compatible = |id: &str| providers::find(id).is_ok_and(|p| p.protocol == Protocol::Openai);
+    let saved = saved.and_then(|mut s| {
+        let Some(wanted) = wanted.clone().filter(|w| *w != s.provider) else {
+            return Some(s);
+        };
+        if !compatible(&wanted) || !compatible(&s.provider) {
+            return None;
+        }
+        models::portable(&mut s.history);
+        s.model = options.model.clone().or_else(|| {
+            let defaults = store::defaults();
+            defaults.model
+        })?;
+        s.provider = wanted;
+        Some(s)
+    });
     // The model chosen now wins over the one the conversation began with.
     if options.provider.is_none() {
         options.model = options.model.or_else(|| store::defaults().model);
     }
-    let setup = setup(&options, saved.as_ref())?;
+    let mut setup = setup(&options, saved.as_ref())?;
     let mut chat = open_chat(&options, &setup, text, true, &extra(&language))?;
     let mut session = match saved {
         Some(session) => {
@@ -127,7 +177,6 @@ pub(super) fn run(shared: &Arc<Shared>, root: &Path, text: &str) -> Result<(), S
         }
         None => store::new_session(root, &setup.provider.id, &setup.model)?,
     };
-    session.model = setup.model.clone();
 
     let asker = shared.clone();
     let mut tools = Toolbox::open(root, Box::new(move |command| asker.ask(command)))?;
@@ -148,8 +197,36 @@ pub(super) fn run(shared: &Arc<Shared>, root: &Path, text: &str) -> Result<(), S
             // Stop is looked at first, every time.
             biased;
             () = stop.notified() => None,
-            outcome = run_checked(&mut chat, &mut tools, Limits::default(), &mut changed,
-                                  |event| show(shared, event)) => Some(outcome),
+            outcome = async {
+                let mut used = vec![Pick {
+                    provider: setup.provider.id.clone(),
+                    model: setup.model.clone(),
+                }];
+                loop {
+                    let outcome = run_checked(&mut chat, &mut tools, Limits::default(),
+                                              &mut changed, |event| show(shared, event)).await;
+                    let limited = outcome.as_ref().err().is_some_and(|e| models::is_limit(e));
+                    if !limited
+                        || setup.provider.protocol != Protocol::Openai
+                        || store::web_settings()["fallback"] == "off"
+                        || used.len() > models::MAX_SWITCHES
+                    {
+                        break outcome;
+                    }
+                    let Some((next, moved)) = move_on(&chat, &options, &used, text, &language) else {
+                        shared.push(json!({"t": "no_backup"}));
+                        break outcome;
+                    };
+                    setup = next;
+                    chat = moved;
+                    used.push(Pick {
+                        provider: setup.provider.id.clone(),
+                        model: setup.model.clone(),
+                    });
+                    shared.push(json!({"t": "switched", "provider": setup.provider.name,
+                        "model": setup.model}));
+                }
+            } => Some(outcome),
         }
     });
 
@@ -166,6 +243,8 @@ pub(super) fn run(shared: &Arc<Shared>, root: &Path, text: &str) -> Result<(), S
         shared.push(json!({"t": "end", "ok": false, "reason": "stopped"}));
         return Ok(());
     };
+    session.provider = setup.provider.id.clone();
+    session.model = setup.model.clone();
     session.history = chat.history()?;
     store::save_session(&session)?;
     let outcome = outcome?;

@@ -17,7 +17,9 @@ const STRINGS = {
     done: "✓ انجام شد", stopped: "متوقف شد. اگر فایلی تغییر کرده، با «برگرداندن» برمی‌گردد.",
     notDone: "کار تمام نشد: ", stillFailing: "این بررسی‌ها هنوز رد می‌شوند: ", notVerified: "تغییر انجام شد ولی بررسی نشد: ",
     weakened: "بررسی‌ها گذشتند، ولی همین کار متن آن‌ها را عوض کرده: ", turnLimit: "به سقف تعداد مرحله‌ها رسید.", tokenLimit: "به سقف توکن رسید.",
-    checking: "در حال بررسی برنامه…", passed: "✓ ", failed: "✗ ", details: "جزئیات",
+    checking: "در حال بررسی برنامه…", switched: "سقف مدل قبلی پر شد؛ ادامه با: ", noBackup: "سقف این مدل پر شده و مدل رایگان دیگری آماده نیست. از «مدل‌های رایگان» یک سرویس دیگر وصل کنید.",
+    trialPassed: "✓ برنامه در مرورگر امتحان شد و کار کرد", trialFailed: "✗ امتحان برنامه ناموفق بود",
+    passed: "✓ ", failed: "✗ ", details: "جزئیات",
     filesChanged: " فایل تغییر کرد", seeChanges: "دیدن تغییرات", added: "جدید", removed: "حذف‌شده", changed: "تغییرکرده",
     undone: "کار قبلی برگردانده شد.", redone: "دوباره اعمال شد.", allowed: "اجازه داده شد: ", denied: "اجازه داده نشد: ",
     publish: "انتشار", publishSteps: "فایل site.zip دانلود شد. برای گذاشتن برنامه روی اینترنت، آن را در صفحه‌ی زیر رها کنید.",
@@ -35,6 +37,7 @@ const STRINGS = {
     discardSure: "تغییرات ذخیره‌نشده دور ریخته شود؟", discard: "دور بریز", changedElsewhere: "این فایل بیرون از ویرایشگر تغییر کرده. نسخه‌ی شما جایگزینش شود؟", overwrite: "جایگزین کن",
     terminal: "ترمینال", newTerminal: "ترمینال جدید", shellEnded: "[پوسته بسته شد]", console: "کنسول", problems: "خطاها", panel: "ترمینال، کنسول و خطاها", noProblems: "خطایی پیدا نشد.",
     noConsole: "برنامه‌ی داخل پیش‌نمایش هنوز چیزی ننوشته و خطایی نداده.", fixIt: "ایجنت درستش کند", fixThese: "این خطاها را پیدا و رفع کن:", syntaxError: "اینجا نحو کد درست نیست؛ همین‌جا و کمی قبلش را ببین.", missingHere: "اینجا «$» کم است.",
+    testModel: "آزمایش این مدل", testFree: "آزمایش مدل‌ها", testing: "در حال آزمایش… (تا دو دقیقه)", testPassed: "کار کرد", testFailed: "رد شد:", secondsShort: " ثانیه", noFreeToTest: "مدل رایگان مشخصی ندارد؛ در تنظیمات یک مدل انتخاب و همان‌جا آزمایش کنید.", fallback: "وقتی سقف مدل پر شد، خودکار با مدل رایگان دیگری ادامه بده",
     freeModels: "مدل‌های رایگان", searchProviders: "جستجوی سرویس یا مدل", updateList: "به‌روزرسانی فهرست", updatedAt: "آخرین به‌روزرسانی:", offersOffline: "پایگاه مدل‌ها در دسترس نیست؛ سرویس‌های شناخته‌شده نشان داده می‌شوند.",
     freeCount: "$ مدل رایگان", free: "رایگان", connected: "متصل", connectIt: "اتصال", useIt: "استفاده", pasteKey: "کلید را اینجا بچسبانید", getKey: "گرفتن کلید ↗", getProgram: "دریافت برنامه ↗", openDocs: "رفتن به سایت ↗",
     pickedFree: "یک مدل رایگان انتخاب شد. می‌توانید از فهرست عوضش کنید.", pickModel: "وصل شد. یک مدل از فهرست انتخاب و ذخیره کنید.",
@@ -78,7 +81,9 @@ const STRINGS = {
     done: "✓ Done", stopped: "Stopped. If files changed, Undo brings them back.",
     notDone: "Not finished: ", stillFailing: "These checks still fail: ", notVerified: "Changed, but not checked: ",
     weakened: "The checks pass, but this task changed what they run: ", turnLimit: "The step limit was reached.", tokenLimit: "The token limit was reached.",
-    checking: "Checking the app…", passed: "✓ ", failed: "✗ ", details: "Details",
+    checking: "Checking the app…", switched: "The previous model reached its limit; going on with: ", noBackup: "This model reached its limit and no other free model is ready. Connect another provider under “Free models”.",
+    trialPassed: "✓ The app was tried in a browser and worked", trialFailed: "✗ A trial of the app failed",
+    passed: "✓ ", failed: "✗ ", details: "Details",
     filesChanged: " files changed", seeChanges: "See changes", added: "new", removed: "removed", changed: "changed",
     undone: "The last task was taken back.", redone: "Put back again.", allowed: "Allowed: ", denied: "Not allowed: ",
     publish: "Publish", publishSteps: "site.zip was downloaded. To put the app online, drop it on the page below.",
@@ -96,6 +101,7 @@ const STRINGS = {
     discardSure: "Throw away the unsaved changes?", discard: "Throw away", changedElsewhere: "This file changed outside the editor. Replace it with yours?", overwrite: "Replace",
     terminal: "Terminal", newTerminal: "New terminal", shellEnded: "[the shell ended]", console: "Console", problems: "Problems", panel: "Terminal, console and problems", noProblems: "No problems found.",
     noConsole: "The app in the preview has printed nothing and broken nothing yet.", fixIt: "Let the agent fix it", fixThese: "Find and fix these errors:", syntaxError: "The syntax is wrong here; look here and just before.", missingHere: "“$” is missing here.",
+    testModel: "Test this model", testFree: "Test models", testing: "Testing… (up to two minutes)", testPassed: "it works", testFailed: "failed:", secondsShort: " s", noFreeToTest: "It names no free model; pick one in Settings and test it there.", fallback: "When a model reaches its limit, go on with another free one",
     freeModels: "Free models", searchProviders: "Search a provider or model", updateList: "Update the list", updatedAt: "Last updated:", offersOffline: "The model database cannot be reached; the providers we know are listed.",
     freeCount: "$ free models", free: "free", connected: "connected", connectIt: "Connect", useIt: "Use", pasteKey: "Paste the key here", getKey: "Get a key ↗", getProgram: "Get the program ↗", openDocs: "Open the site ↗",
     pickedFree: "A free model was chosen. You can change it from the list.", pickModel: "Connected. Pick a model from the list and save.",
@@ -252,7 +258,7 @@ function drawMeter() {
   const turn = lastTurn;
   $("meter").hidden = !turn;
   if (!turn) return;
-  $("meter-model").textContent = turn.model || (info && info.model) || "?";
+  $("meter-model").textContent = turn.model || turn.asked || (info && info.model) || "?";
   const cost = turn.cost === null || turn.cost === undefined ? "" : " · $" + spent.cost.toFixed(4);
   $("meter-numbers").textContent =
     (turn.millis / 1000).toFixed(1) + " " + t("seconds") +
@@ -296,7 +302,8 @@ function show(event) {
       follows(() => answerBox.replaceChildren(markdown(answerBox.source)));
       break;
     case "turn":
-      lastTurn = event;
+      // Servers that name no model: the one switched to, if any.
+      lastTurn = { ...event, asked: switchedTo };
       spent.input += event.input;
       spent.output += event.output;
       spent.cost += event.cost || 0;
@@ -333,6 +340,20 @@ function show(event) {
       if (!event.passed) withDetails(node, event.output);
       break;
     }
+    case "trial": {
+      const node = note(t(event.passed ? "trialPassed" : "trialFailed"), event.passed ? "good" : "bad");
+      const steps = element("pre", "trial", event.steps);
+      steps.dir = "auto";
+      node.after(steps);
+      break;
+    }
+    case "switched":
+      switchedTo = event.model;
+      note(t("switched") + event.provider + " · " + event.model);
+      break;
+    case "no_backup":
+      note(t("noBackup"), "bad");
+      break;
     case "asked":
       note(t(event.yes ? "allowed" : "denied") + event.command);
       break;
@@ -352,6 +373,7 @@ function show(event) {
       break;
     }
     case "end": {
+      switchedTo = null;
       const text = event.ok ? t("done") : event.reason === "stopped" ? t("stopped") : reasonText(event.reason);
       note(text, event.ok ? "good" : "bad");
       break;
@@ -526,6 +548,12 @@ function showModels(models) {
   list.hidden = !list.children.length;
 }
 let models = [];
+let switchedTo = null;
+
+function outcomeText(model, result) {
+  const seconds = result.seconds.toLocaleString(lang) + t("secondsShort");
+  return result.passed ? "✓ " + model + " — " + t("testPassed") + " (" + seconds + ")" : "✗ " + model + " — " + t("testFailed") + " " + result.reason;
+}
 let freeModels = new Set();
 
 function openSettings() {
@@ -534,6 +562,7 @@ function openSettings() {
   delete $("model").dataset.filter;
   models = [];
   freeModels = new Set();
+  $("fallback").checked = info.fallback;
   $("settings-note").textContent = "";
   fillProviders();
   $("settings").showModal();
@@ -653,6 +682,28 @@ $("load-models").onclick = async () => {
   } catch (error) {
     $("settings-note").textContent = error.message;
   }
+};
+$("fallback").onchange = async () => {
+  await api("settings", { fallback: $("fallback").checked ? "on" : "off" }).catch(failed);
+  await refresh().catch(failed);
+};
+$("test-model").onclick = async () => {
+  const provider = $("provider").value;
+  const model = $("model").value.trim();
+  $("settings-note").textContent = t("testing");
+  $("test-model").disabled = true;
+  try {
+    // The key typed but not yet saved is saved first: the test uses the saved one.
+    if ($("key").value.trim()) {
+      await api("connect", { provider, key: $("key").value, model });
+      $("key").value = "";
+      await refresh();
+    }
+    $("settings-note").textContent = outcomeText(model, await api("trial", { provider, model }));
+  } catch (error) {
+    $("settings-note").textContent = error.message;
+  }
+  $("test-model").disabled = false;
 };
 $("model").oninput = () => {
   $("model").dataset.filter = $("model").value.trim().toLowerCase();

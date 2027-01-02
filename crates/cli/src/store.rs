@@ -190,6 +190,15 @@ pub fn save_offers_cache(value: &Value) -> Result<(), String> {
     write_private(&config_dir()?.join("offers.json"), &value.to_string())
 }
 
+/// How each model did when tried here.
+pub fn trials() -> Value {
+    config_dir().map_or(Value::Null, |d| read_json(&d.join("trials.json")))
+}
+
+pub fn save_trials(value: &Value) -> Result<(), String> {
+    write_private(&config_dir()?.join("trials.json"), &value.to_string())
+}
+
 /// What is remembered about one project.
 pub fn project_dir(root: &Path) -> Result<PathBuf, String> {
     let key = tl_agent::checkpoint::project_key(root);

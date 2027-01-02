@@ -207,3 +207,47 @@ fn publishing_leaves_out_hidden_files_and_refuses_secrets() {
     let refused = tl_agent::publish::package(&project.0).unwrap_err();
     assert!(refused.contains("app.js:1"), "{refused}");
 }
+
+#[test]
+fn a_trial_presses_the_apps_own_buttons() {
+    have_browser();
+    if audit::browsers().is_empty() {
+        return;
+    }
+    let project = Project::new(
+        "trial",
+        &[(
+            "index.html",
+            r#"<!doctype html><html lang="en"><title>t</title>
+<label>New task <input id="task"></label><button id="add">Add</button><ul></ul>
+<script>
+const list = document.querySelector("ul");
+const show = (t) => list.append(Object.assign(document.createElement("li"), { textContent: t }));
+(JSON.parse(localStorage.tasks || "[]")).forEach(show);
+add.onclick = () => {
+  if (!confirm("sure?")) return;
+  show(task.value);
+  localStorage.tasks = JSON.stringify([...list.children].map((li) => li.textContent));
+};
+</script>"#,
+        )],
+    );
+    let step = |action: &str, target: &str, value: &str| audit::Step {
+        action: action.into(),
+        target: target.into(),
+        value: value.into(),
+    };
+    let mut steps = vec![
+        step("type", "New task", "buy milk"),
+        step("click", "Add", ""),
+        step("reload", "", ""),
+        step("expect", "ul", "buy milk"),
+    ];
+    let (passed, report) = audit::try_app(&project.0, &steps).unwrap();
+    assert!(passed, "{report}");
+    steps.push(step("expect", "", "never written"));
+    let (passed, report) = audit::try_app(&project.0, &steps).unwrap();
+    assert!(!passed && report.contains("✗ see"), "{report}");
+    // Nothing is proven by clicking alone.
+    assert!(audit::try_app(&project.0, &steps[..2]).is_err());
+}

@@ -278,6 +278,11 @@ select {
 .options button { display: block; width: 100%; text-align: left; padding: 5px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: 12.5px/1.7 ui-monospace, Consolas, monospace; cursor: pointer; }
 .options button:hover { background: var(--tint); }
 .options .badge { margin-inline-start: 8px; }
+.trial { margin: 0 0 8px; padding: 6px 12px; font: 12px/1.9 inherit; white-space: pre-wrap; color: var(--soft); border-inline-start: 2px solid var(--line); }
+.check-row { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.check-row input { width: auto; flex: none; }
+.trials p { margin: 0; overflow-wrap: anywhere; }
+.hint.good { color: var(--good); }
 .good-badge { background: var(--good-tint); color: var(--good); }
 #offers { width: min(720px, 94vw); }
 #offers-list h3 { font-size: 14px; margin: 14px 0 4px; }

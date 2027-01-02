@@ -74,6 +74,8 @@ pub struct Checked {
 /// The name the browser check reports under.
 pub const BROWSER_CHECK: &str = "browser check";
 pub const CONSISTENCY_CHECK: &str = "consistency check";
+/// How the result of `try_app` begins, so a page can show it to the person.
+pub const TRIAL: &str = "App trial: ";
 const MAX_MENTIONS: usize = 15;
 
 pub fn specs() -> Vec<ToolSpec> {
@@ -161,6 +163,17 @@ pub fn specs() -> Vec<ToolSpec> {
             &["command"],
         ),
         spec(
+            "try_app",
+            "Prove the web app works: do steps in a real browser, as a person would, and check \
+             what appears. Actions: click, type (with value), enter, reload, expect and \
+             expect_gone (value is the text). target is a CSS selector or the words on or \
+             beside the element.",
+            json!({"steps": {"type": "array", "items": {"type": "object",
+                "properties": {"action": text, "target": text, "value": text},
+                "required": ["action"], "additionalProperties": false}}}),
+            &["steps"],
+        ),
+        spec(
             catalog::NAME,
             "Further tools: a browser check of the web app, safe templates, a real browser to              drive, and more. No arguments lists them; name describes one; name and arguments              runs it.",
             json!({"name": text, "arguments": {"type": "object"}}),
@@ -223,6 +236,10 @@ struct FileContent {
 struct MoreArg {
     name: Option<String>,
     arguments: Option<Value>,
+}
+#[derive(Deserialize)]
+struct Trial {
+    steps: Vec<audit::Step>,
 }
 #[derive(Deserialize)]
 struct CommandArg {
@@ -377,6 +394,14 @@ impl Toolbox {
         })
     }
 
+    async fn try_app(&self, trial: Trial) -> Result<String, String> {
+        let dir = site::site_root(&self.root).ok_or("there is no web app to try here")?;
+        let done = tokio::task::spawn_blocking(move || audit::try_app(&dir, &trial.steps)).await;
+        let (passed, report) = done.map_err(fail)??;
+        let verdict = if passed { "passed" } else { "FAILED" };
+        Ok(format!("{TRIAL}{verdict}\n{report}"))
+    }
+
     /// Runs every check. In the sandbox they get no network at first; a failed
     /// one is tried again with it only if the person agrees.
     pub async fn check(&mut self) -> Vec<Checked> {
@@ -505,6 +530,7 @@ impl Toolbox {
             "edit_file" => self.edit_file(arg(input)?),
             "write_file" => self.write_file(arg(input)?),
             "run_command" => self.command(arg(input)?).await,
+            "try_app" => self.try_app(arg(input)?).await,
             catalog::NAME => {
                 let a: MoreArg = arg(input)?;
                 self.more_tools(a.name, a.arguments).await

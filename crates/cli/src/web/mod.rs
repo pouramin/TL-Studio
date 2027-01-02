@@ -7,6 +7,7 @@ mod files;
 mod git;
 mod ide;
 mod intel;
+mod models;
 mod offers;
 mod preview;
 mod search;
@@ -311,6 +312,7 @@ fn info(shared: &Shared, preview_port: u16) -> Value {
     json!({
         "lang": store::web_settings()["lang"],
         "theme": store::web_settings()["theme"],
+        "fallback": store::web_settings()["fallback"] != "off",
         "desktop": shared.shell.get().is_some(),
         "project": project.as_deref().map(|p| {
             let path = p.to_string_lossy().into_owned();
@@ -426,6 +428,15 @@ fn act(shared: &Arc<Shared>, preview_port: u16, path: &str, body: Value) -> Resu
             done?;
         }
         "/api/offers" => return Ok(offers::list(body["refresh"] == true)),
+        "/api/trial" => {
+            let provider = providers::find(&text("provider"))?;
+            let model = text("model").trim().to_string();
+            if model.is_empty() {
+                return Err("choose a model".into());
+            }
+            return models::test(&provider, &model);
+        }
+        "/api/trials" => return Ok(store::trials()),
         "/api/connect" => {
             let provider = offers::adopt(&text("provider"))?;
             let key = text("key").trim().to_string();
@@ -469,9 +480,10 @@ fn act(shared: &Arc<Shared>, preview_port: u16, path: &str, body: Value) -> Resu
         }
         "/api/settings" => {
             let mut settings = store::web_settings();
-            let allowed: [(&str, &[&str]); 2] = [
+            let allowed: [(&str, &[&str]); 3] = [
                 ("lang", &["fa", "en"]),
                 ("theme", &["system", "light", "dark"]),
+                ("fallback", &["on", "off"]),
             ];
             for (name, values) in allowed {
                 let value = text(name);
