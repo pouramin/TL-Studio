@@ -1,6 +1,9 @@
 //! Any server that speaks OpenAI's chat completions: OpenAI, OpenRouter,
 //! DeepSeek, Ollama and many others.
 
+mod wire;
+
+use crate::providers::Protocol;
 use crate::{Conversation, Next, Reply, ToolCall, ToolOutput, ToolSpec, Usage};
 use serde_json::{Map, Value, json};
 use std::time::Duration;
@@ -13,6 +16,7 @@ const KEEP_MESSAGES: usize = 8;
 const REMOVED: &str = "[Old result removed to save space. Run the tool again if you need it.]";
 
 pub struct OpenAiCompatible {
+    wire: Protocol,
     client: reqwest::Client,
     url: String,
     key: Option<String>,
@@ -55,12 +59,34 @@ impl OpenAiCompatible {
             body["cache_control"] = json!({"type": "ephemeral"});
         }
         Ok(Self {
+            wire: Protocol::Openai,
             client,
             url: format!("{}/chat/completions", base_url.trim_end_matches('/')),
             key,
             body,
             compact_above: COMPACT_ABOVE,
         })
+    }
+
+    /// Speaks the Responses or Gemini protocol instead of chat completions.
+    pub fn speaking(mut self, wire: Protocol) -> Self {
+        let base = self.url.trim_end_matches("/chat/completions").to_string();
+        let model = self.body["model"].as_str().unwrap_or_default();
+        self.url = match wire {
+            Protocol::Responses => format!("{base}/responses"),
+            Protocol::Gemini => {
+                let model = model.strip_prefix("models/").unwrap_or(model);
+                // The name is part of the address.
+                let model: String = model
+                    .chars()
+                    .filter(|c| c.is_ascii_alphanumeric() || "-._".contains(*c))
+                    .collect();
+                format!("{base}/models/{model}:streamGenerateContent?alt=sse")
+            }
+            _ => return self,
+        };
+        self.wire = wire;
+        self
     }
 
     /// Continues a saved conversation. The current system prompt is kept.
@@ -78,9 +104,17 @@ impl OpenAiCompatible {
     async fn post(&self) -> Result<reqwest::Response, String> {
         let mut attempt = 1;
         loop {
-            let mut request = self.client.post(&self.url).json(&self.body);
+            let mut request = self.client.post(&self.url);
+            request = match self.wire {
+                Protocol::Responses => request.json(&wire::responses_request(&self.body)),
+                Protocol::Gemini => request.json(&wire::gemini_request(&self.body)),
+                _ => request.json(&self.body),
+            };
             if let Some(key) = &self.key {
-                request = request.bearer_auth(key);
+                request = match self.wire {
+                    Protocol::Gemini => request.header("x-goog-api-key", key),
+                    _ => request.bearer_auth(key),
+                };
             }
             let response = request.send().await.map_err(|e| e.to_string())?;
             let status = response.status();
@@ -270,7 +304,11 @@ impl Conversation for OpenAiCompatible {
                     continue;
                 }
                 let event = serde_json::from_str(data).map_err(|e| format!("bad event: {e}"))?;
-                partial.add(&event, on_text)?;
+                match self.wire {
+                    Protocol::Responses => wire::responses_event(&mut partial, &event, on_text)?,
+                    Protocol::Gemini => wire::gemini_event(&mut partial, &event, on_text)?,
+                    _ => partial.add(&event, on_text)?,
+                }
             }
         }
         let usage = Usage {

@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use tl_agent::anthropic_api::Claude;
 use tl_agent::openai_api::OpenAiCompatible;
+use tl_agent::providers::Protocol;
 use tl_agent::tools::{Toolbox, specs};
 use tl_agent::{Conversation, End, Event, Limits, ToolCall, ToolOutput, run};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -468,4 +469,81 @@ async fn the_agent_asks_only_where_someone_can_answer() {
     tools.set_question(Box::new(|_, options| options.first().cloned()));
     let answer = call(&mut tools, "ask_user", input).await;
     assert_eq!(answer.content, "The person answered: blue");
+}
+
+#[tokio::test]
+async fn the_responses_protocol_runs_tools_and_sends_reasoning_back() {
+    let project = Project::new("responses", &SOURCE);
+    let events = |all: Vec<Value>| {
+        all.iter()
+            .map(|e| format!("data: {e}\n\n"))
+            .collect::<String>()
+    };
+    let done = json!({"type": "response.completed", "response": {"model": "r",
+        "usage": {"input_tokens": 10, "output_tokens": 5,
+        "input_tokens_details": {"cached_tokens": 4}}}});
+    let first = events(vec![
+        json!({"type": "response.output_item.done", "item":
+            {"type": "reasoning", "id": "rs", "summary": [], "encrypted_content": "secret"}}),
+        json!({"type": "response.output_item.done", "item": {"type": "function_call",
+            "call_id": "c1", "name": "read_file", "arguments": r#"{"path":"a.py"}"#}}),
+        done.clone(),
+    ]);
+    let second = events(vec![
+        json!({"type": "response.output_text.delta", "delta": "Done."}),
+        done,
+    ]);
+    let (url, seen) = serve(SSE, vec![first, second]).await;
+    let mut chat = OpenAiCompatible::new("m", "s", &specs(), "task", &url, None)
+        .unwrap()
+        .speaking(Protocol::Responses);
+    let outcome = run(&mut chat, &mut project.tools(), Limits::default(), |_| {})
+        .await
+        .unwrap();
+    assert_eq!((outcome.end, outcome.usage.total()), (End::Done, 30));
+    let seen = seen.lock().unwrap();
+    let input = seen[1]["input"].as_array().unwrap();
+    assert_eq!(seen[1]["store"], false);
+    assert_eq!(input[2]["encrypted_content"], "secret");
+    assert_eq!(input[3]["type"], "function_call");
+    assert_eq!(input[4]["call_id"], "c1");
+    assert!(input[4]["output"].as_str().unwrap().contains("def greet"));
+    assert!(seen[0]["tools"][0]["name"].is_string());
+}
+
+#[tokio::test]
+async fn gemini_runs_tools_and_gets_its_signature_back() {
+    let project = Project::new("gemini", &SOURCE);
+    let event = |parts: Value| {
+        format!(
+            "data: {}\n\n",
+            json!({"candidates": [{"content": {"role": "model", "parts": parts},
+                "finishReason": "STOP"}],
+                "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5}})
+        )
+    };
+    let call = json!([{"functionCall": {"name": "read_file", "args": {"path": "a.py"}},
+        "thoughtSignature": "sig"}]);
+    let (url, seen) = serve(SSE, vec![event(call), event(json!([{"text": "Done."}]))]).await;
+    let mut chat = OpenAiCompatible::new("models/g", "be brief", &specs(), "task", &url, None)
+        .unwrap()
+        .speaking(Protocol::Gemini);
+    let outcome = run(&mut chat, &mut project.tools(), Limits::default(), |_| {})
+        .await
+        .unwrap();
+    assert_eq!(outcome.end, End::Done);
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen[0]["systemInstruction"]["parts"][0]["text"], "be brief");
+    assert!(seen[0]["tools"][0]["functionDeclarations"][0]["parametersJsonSchema"].is_object());
+    let contents = seen[1]["contents"].as_array().unwrap();
+    assert_eq!(contents[1]["parts"][0]["thoughtSignature"], "sig");
+    let answer = &contents[2]["parts"][0]["functionResponse"];
+    assert_eq!(answer["name"], "read_file");
+    assert!(answer.get("id").is_none());
+    assert!(
+        answer["response"]["result"]
+            .as_str()
+            .unwrap()
+            .contains("def greet")
+    );
 }

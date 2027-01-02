@@ -7,7 +7,7 @@ use crate::agent::{Options, Setup, open_chat};
 use crate::store;
 use serde_json::{Value, json};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use tl_agent::providers::{self, Protocol, Provider};
+use tl_agent::providers::{self, Provider};
 use tl_agent::trial;
 
 const TRIAL_LIMIT: Duration = Duration::from_secs(120);
@@ -98,7 +98,7 @@ pub fn backups(used: &[Pick]) -> Vec<Pick> {
     let trials = store::trials();
     let usable: Vec<Provider> = providers::all()
         .into_iter()
-        .filter(|p| p.protocol == Protocol::Openai)
+        .filter(|p| p.protocol.chat_history())
         .filter(|p| p.key_env.is_none() || store::key(p).is_some())
         .collect();
     let mut tried = Vec::new();

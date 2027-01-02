@@ -11,7 +11,7 @@ use similar::TextDiff;
 use std::path::Path;
 use std::sync::Arc;
 use tl_agent::checkpoint::{Change, Checkpoints};
-use tl_agent::providers::{self, Protocol};
+use tl_agent::providers;
 use tl_agent::tools::{TRIAL, Toolbox};
 use tl_agent::{Conversation, End, Event, run_checked};
 
@@ -117,7 +117,7 @@ fn show(shared: &Shared, event: Event) {
 }
 
 fn compatible_with(id: &str) -> bool {
-    providers::find(id).is_ok_and(|p| p.protocol == Protocol::Openai)
+    providers::find(id).is_ok_and(|p| p.protocol.chat_history())
 }
 
 /// The same conversation with another model, where its history can go there.
@@ -131,7 +131,7 @@ fn take_over(
     let mut history = chat.history().ok()?;
     models::portable(&mut history);
     let provider = providers::find(&pick.provider).ok()?;
-    if provider.protocol != Protocol::Openai {
+    if !provider.protocol.chat_history() {
         return None;
     }
     let setup = Setup {
@@ -307,7 +307,7 @@ pub(super) fn run(shared: &Arc<Shared>, root: &Path, text: &str) -> Result<(), S
                     // above, once.
                     if let (false, Some(now), Ok(end)) = (raised || refused, tier, &outcome)
                         && let End::Stopped(why) = &end.end
-                        && setup.provider.protocol == Protocol::Openai
+                        && setup.provider.protocol.chat_history()
                         && let Some((above, pick)) = higher(now)
                         && router::over_budget()
                             .is_none_or(|budget| allowed_past(shared, budget, &language))
@@ -340,7 +340,7 @@ pub(super) fn run(shared: &Arc<Shared>, root: &Path, text: &str) -> Result<(), S
                     }
                     let limited = outcome.as_ref().err().is_some_and(|e| models::is_limit(e));
                     if !limited
-                        || setup.provider.protocol != Protocol::Openai
+                        || !setup.provider.protocol.chat_history()
                         || store::web_settings()["fallback"] == "off"
                         || used.len() > models::MAX_SWITCHES
                     {

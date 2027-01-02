@@ -11,6 +11,18 @@ use std::time::Duration;
 pub enum Protocol {
     Anthropic,
     Openai,
+    /// OpenAI's Responses API.
+    Responses,
+    /// Google's generateContent.
+    Gemini,
+}
+
+impl Protocol {
+    /// Whether histories are kept as chat completions writes them, so that a
+    /// conversation can move between such providers.
+    pub fn chat_history(self) -> bool {
+        self != Protocol::Anthropic
+    }
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -118,14 +130,16 @@ async fn listed(provider: &Provider, key: Option<&str>) -> Result<Vec<Value>, St
         .map_err(|e| e.to_string())?;
     let base = provider.base_url.trim_end_matches('/');
     let mut request = match provider.protocol {
-        Protocol::Openai => client.get(format!("{base}/models")),
+        Protocol::Openai | Protocol::Responses => client.get(format!("{base}/models")),
+        Protocol::Gemini => client.get(format!("{base}/models?pageSize=1000")),
         Protocol::Anthropic => client
             .get(format!("{base}/v1/models?limit=1000"))
             .header("anthropic-version", "2023-06-01"),
     };
     if let Some(key) = key {
         request = match provider.protocol {
-            Protocol::Openai => request.bearer_auth(key),
+            Protocol::Openai | Protocol::Responses => request.bearer_auth(key),
+            Protocol::Gemini => request.header("x-goog-api-key", key),
             Protocol::Anthropic => request.header("x-api-key", key),
         };
     }
@@ -134,6 +148,13 @@ async fn listed(provider: &Provider, key: Option<&str>) -> Result<Vec<Value>, St
         return Err(format!("{base} answered {}", response.status()));
     }
     let body: Value = response.json().await.map_err(|e| e.to_string())?;
+    if provider.protocol == Protocol::Gemini {
+        // Named differently there.
+        let list = body["models"].as_array().into_iter().flatten();
+        return Ok(list
+            .map(|m| serde_json::json!({"id": m["name"], "context_length": m["inputTokenLimit"]}))
+            .collect());
+    }
     Ok(body["data"].as_array().cloned().unwrap_or_default())
 }
 

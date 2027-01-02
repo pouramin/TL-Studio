@@ -333,7 +333,7 @@ pub(crate) fn setup(o: &Options, saved: Option<&Session>) -> Result<Setup, Strin
     if key.is_none()
         && o.base_url.is_none()
         && provider.key_env.is_some()
-        && provider.protocol == Protocol::Openai
+        && provider.protocol != Protocol::Anthropic
     {
         return Err(format!("no key for {id}: run `tls connect {id}`"));
     }
@@ -383,14 +383,17 @@ pub(crate) fn open_chat(
             let chat = Claude::new(&s.model, effort, &system, &tools, first, base_url, key)?;
             Chat::Claude(Box::new(chat))
         }
-        Protocol::Openai => Chat::Compatible(Box::new(OpenAiCompatible::new(
-            &s.model,
-            &system,
-            &tools,
-            first,
-            &s.provider.base_url,
-            s.key.clone(),
-        )?)),
+        wire => Chat::Compatible(Box::new(
+            OpenAiCompatible::new(
+                &s.model,
+                &system,
+                &tools,
+                first,
+                &s.provider.base_url,
+                s.key.clone(),
+            )?
+            .speaking(wire),
+        )),
     })
 }
 
