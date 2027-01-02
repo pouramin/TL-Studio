@@ -3,19 +3,19 @@
 @font-face { font-family: "Vazirmatn"; src: url("vazirmatn.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 
 :root {
-  --bg: #eee9df; --surface: #fbf9f5; --sunken: #e4ded1; --text: #1b2632; --soft: #4d5967; --line: #c9c1b1;
-  --accent: #a35139; --accent-strong: #86412d; --on-accent: #ffffff; --tint: #f8e3cd;
-  --good: #10643e; --good-tint: #dcebdd; --warn: #754d00; --warn-tint: #f9e8c4; --bad: #a3211a; --bad-tint: #f6ddd8;
-  --shadow: 0 1px 2px rgb(27 38 50 / .06), 0 4px 16px rgb(27 38 50 / .05);
-  --lift: 0 24px 60px rgb(27 38 50 / .22);
-  --syn-keyword: #6d29ad; --syn-string: #0c6641; --syn-number: #8f3e0a; --syn-function: #1f47ad; --syn-type: #8a1b59; --syn-property: #22506f;
+  --bg: #e6d5b7; --surface: #f8f1e3; --sunken: #eee2ca; --text: #1e223d; --soft: #474a66; --line: #cdb78f;
+  --accent: #f54f1b; --accent-strong: #ff6a3a; --on-accent: #1e223d; --link: #9e2f08; --tint: #fbd9c2;
+  --good: #0d5c37; --good-tint: #d8e7cd; --warn: #6b4600; --warn-tint: #f6e2ae; --bad: #961c15; --bad-tint: #f6d0c4;
+  --shadow: 0 1px 2px rgb(30 34 61 / .06), 0 4px 16px rgb(30 34 61 / .05);
+  --lift: 0 24px 60px rgb(30 34 61 / .22);
+  --syn-keyword: #6a28a8; --syn-string: #0b603d; --syn-number: #8a3a08; --syn-function: #1d43a5; --syn-type: #861858; --syn-property: #204c6a;
   --radius: 10px; --radius-large: 16px; --control: 36px;
   color-scheme: light;
 }
 :root[data-theme="dark"] {
-  --bg: #1b2632; --surface: #2c3b4d; --sunken: #243243; --text: #eee9df; --soft: #c9c1b1; --line: #41546b;
-  --accent: #ffb162; --accent-strong: #ffc488; --on-accent: #1b2632; --tint: #4b4140;
-  --good: #6fdba6; --good-tint: #1f4236; --warn: #f0c264; --warn-tint: #473a22; --bad: #ffa39a; --bad-tint: #4e2f35;
+  --bg: #1e223d; --surface: #282d4c; --sunken: #232745; --text: #e6d5b7; --soft: #c0b39b; --line: #434970;
+  --accent: #f54f1b; --accent-strong: #ff6a3a; --on-accent: #1e223d; --link: #ff8a62; --tint: #4a2f3c;
+  --good: #6fdba6; --good-tint: #1d3f45; --warn: #f0c264; --warn-tint: #463a3a; --bad: #ffa39a; --bad-tint: #4b2c42;
   --syn-keyword: #d3b2ff; --syn-string: #97e0b4; --syn-number: #ffbe85; --syn-function: #a3c2ff; --syn-type: #ffb0d4; --syn-property: #aad8ee;
   --shadow: 0 1px 2px rgb(0 0 0 / .4); --lift: 0 24px 60px rgb(0 0 0 / .6);
   color-scheme: dark;
@@ -35,7 +35,7 @@ h1, h2, p { margin: 0; }
 .bad { color: var(--bad); }
 .icon { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .icon.small { width: 17px; height: 17px; opacity: .75; }
-a { color: var(--accent); }
+a { color: var(--link); }
 
 /* One kind of button, three weights. */
 .btn {
@@ -50,7 +50,7 @@ a { color: var(--accent); }
 .btn.secondary:hover:not(:disabled), .btn.ghost:hover:not(:disabled) { background: var(--sunken); }
 .btn.square { width: var(--control); padding: 0; }
 .btn:disabled { opacity: .4; cursor: default; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
 
 header {
   display: flex; align-items: center; gap: 8px; padding: 0 16px; height: 60px; flex: none;
@@ -257,7 +257,7 @@ dialog {
   border: 1px solid var(--line); border-radius: var(--radius-large);
   background: var(--surface); color: var(--text); box-shadow: var(--lift);
 }
-dialog::backdrop { background: rgb(27 38 50 / .55); backdrop-filter: blur(3px); }
+dialog::backdrop { background: rgb(30 34 61 / .55); backdrop-filter: blur(3px); }
 .dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px 6px; min-height: 56px; }
 .dialog-head h2 { font-size: 17px; font-weight: 700; }
 .dialog-body { display: flex; flex-direction: column; gap: 14px; padding: 6px 20px 18px; }
