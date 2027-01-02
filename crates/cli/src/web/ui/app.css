@@ -3,8 +3,8 @@
 @font-face { font-family: "Vazirmatn"; src: url("vazirmatn.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 
 :root {
-  --bg: #e6d5b7; --surface: #f8f1e3; --sunken: #eee2ca; --text: #1e223d; --soft: #474a66; --line: #cdb78f;
-  --accent: #f54f1b; --accent-strong: #ff6a3a; --on-accent: #1e223d; --link: #9e2f08; --tint: #fbd9c2;
+  --bg: #f2ecdf; --surface: #fcfaf5; --sunken: #ece4d3; --text: #1e223d; --soft: #474a66; --line: #e0d5bd;
+  --accent: #b95936; --accent-strong: #a94f30; --on-accent: #ffffff; --link: #8f3a1d; --tint: #f3e5d0;
   --good: #0d5c37; --good-tint: #d8e7cd; --warn: #6b4600; --warn-tint: #f6e2ae; --bad: #961c15; --bad-tint: #f6d0c4;
   --shadow: 0 1px 2px rgb(30 34 61 / .06), 0 4px 16px rgb(30 34 61 / .05);
   --lift: 0 24px 60px rgb(30 34 61 / .22);
@@ -13,8 +13,8 @@
   color-scheme: light;
 }
 :root[data-theme="dark"] {
-  --bg: #1e223d; --surface: #282d4c; --sunken: #232745; --text: #e6d5b7; --soft: #c0b39b; --line: #434970;
-  --accent: #f54f1b; --accent-strong: #ff6a3a; --on-accent: #1e223d; --link: #ff8a62; --tint: #4a2f3c;
+  --bg: #1e223d; --surface: #252a47; --sunken: #2c3151; --text: #e6d5b7; --soft: #c0b39b; --line: #393f62;
+  --accent: #b95936; --accent-strong: #a94f30; --on-accent: #ffffff; --link: #eaa083; --tint: #3b3450;
   --good: #6fdba6; --good-tint: #1d3f45; --warn: #f0c264; --warn-tint: #463a3a; --bad: #ffa39a; --bad-tint: #4b2c42;
   --syn-keyword: #d3b2ff; --syn-string: #97e0b4; --syn-number: #ffbe85; --syn-function: #a3c2ff; --syn-type: #ffb0d4; --syn-property: #aad8ee;
   --shadow: 0 1px 2px rgb(0 0 0 / .4); --lift: 0 24px 60px rgb(0 0 0 / .6);
@@ -57,7 +57,7 @@ header {
   background: var(--surface); border-bottom: 1px solid var(--line);
 }
 .brand { display: flex; align-items: center; gap: 10px; margin-inline-end: 8px; font-size: 15.5px; }
-.mark { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: var(--accent); color: var(--on-accent); }
+.mark { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: var(--text); color: var(--bg); }
 .mark .icon { width: 20px; height: 20px; stroke-width: 2.1; }
 .mark.big { width: 56px; height: 56px; border-radius: 16px; }
 .mark.big .icon { width: 34px; height: 34px; }
@@ -120,7 +120,7 @@ pre {
 
 #composer { padding: 0 16px 16px; }
 .box { border: 1px solid var(--line); border-radius: var(--radius-large); background: var(--surface); padding: 8px 10px 10px; box-shadow: var(--shadow); }
-.box:focus-within { border-color: var(--accent); }
+.box:focus-within { border-color: var(--soft); }
 textarea { width: 100%; border: 0; outline: 0; resize: none; background: transparent; color: var(--text); font: inherit; padding: 4px 6px 8px; field-sizing: content; min-height: 56px; max-height: 180px; }
 textarea::placeholder, input::placeholder { color: var(--soft); opacity: .8; }
 
