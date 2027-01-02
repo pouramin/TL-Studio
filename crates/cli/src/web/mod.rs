@@ -10,6 +10,7 @@ mod images;
 mod intel;
 mod models;
 mod offers;
+mod prefs;
 mod preview;
 mod search;
 mod terminal;
@@ -20,7 +21,7 @@ use crate::agent::Options;
 use crate::store;
 use preview::header;
 use serde_json::{Value, json};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -45,6 +46,7 @@ const IDE: &str = include_str!("ui/ide.js");
 const TOOLS: &str = include_str!("ui/tools.js");
 const OFFERS: &str = include_str!("ui/offers.js");
 const CHATS: &str = include_str!("ui/chats.js");
+const PREFS: &str = include_str!("ui/prefs.js");
 const MARKDOWN: &str = include_str!("ui/markdown.js");
 /// Room for a whole file from the editor.
 const MAX_BODY: u64 = 5_000_000;
@@ -67,7 +69,6 @@ struct State {
     question: Option<(u64, String, Vec<String>)>,
     reply: Option<String>,
     asked: u64,
-    always: HashSet<String>,
     dev: Option<dev::Dev>,
 }
 
@@ -150,8 +151,9 @@ impl Shared {
 
     /// Blocks the task until the person answers.
     fn ask(&self, command: &str) -> bool {
+        let project = self.project();
         let mut state = self.lock();
-        if state.always.contains(command) {
+        if project.is_some_and(|p| store::allowed(&p).iter().any(|c| c == command)) {
             return true;
         }
         state.asked += 1;
@@ -214,7 +216,6 @@ impl Shared {
         state.epoch += 1;
         state.version += 1;
         state.events = events;
-        state.always.clear();
         *self.root.lock().expect("not poisoned") = Some(path);
         self.changed.notify_all();
         drop(state);
@@ -252,7 +253,6 @@ impl Shared {
         state.events = read_events(&root);
         state.epoch += 1;
         state.version += 1;
-        state.always.clear();
         self.changed.notify_all();
         Ok(())
     }
@@ -374,6 +374,8 @@ fn info(shared: &Shared, preview_port: u16) -> Value {
         "lang": store::web_settings()["lang"],
         "theme": store::web_settings()["theme"],
         "fallback": store::web_settings()["fallback"] != "off",
+        "turns": prefs::limits().turns.to_string(),
+        "tokens": prefs::limits().tokens.to_string(),
         "desktop": shared.shell.get().is_some(),
         "chat": project.as_deref().and_then(|root| store::current_chat(root).ok()),
         "chats": project.as_deref().map(|root| store::chats(root).into_iter()
@@ -472,8 +474,10 @@ fn act(shared: &Arc<Shared>, preview_port: u16, path: &str, body: Value) -> Resu
             if body["id"].as_u64() != Some(id) {
                 return Err("that question has passed".into());
             }
-            if text("answer") == "always" {
-                state.always.insert(command);
+            if text("answer") == "always"
+                && let Some(root) = shared.project()
+            {
+                store::allow(&root, &command)?;
             }
             state.answer = Some(text("answer") != "no");
             shared.changed.notify_all();
@@ -489,7 +493,20 @@ fn act(shared: &Arc<Shared>, preview_port: u16, path: &str, body: Value) -> Resu
         }
         "/api/stop" => shared.halt(),
         "/api/tools" => return toolbox::act(&body),
+        "/api/chat" if !text("title").is_empty() => {
+            let root = shared.project().ok_or("open a project first")?;
+            store::name_chat(&root, &text("id"), &text("title"))?;
+            shared.touch();
+        }
         "/api/chat" => shared.chat(&text("id"), &text("delete"))?,
+        "/api/permissions" => {
+            let root = shared.project().ok_or("open a project first")?;
+            return prefs::permissions(&root, &text("remove"));
+        }
+        "/api/reveal" => {
+            let root = shared.project().ok_or("open a project first")?;
+            prefs::reveal(&root, &text("path"))?;
+        }
         "/api/attach" => {
             let root = shared.project().ok_or("open a project first")?;
             let path = files::attach(&root, &text("name"), &text("data"))?;
@@ -566,10 +583,12 @@ fn act(shared: &Arc<Shared>, preview_port: u16, path: &str, body: Value) -> Resu
         }
         "/api/settings" => {
             let mut settings = store::web_settings();
-            let allowed: [(&str, &[&str]); 3] = [
+            let allowed: [(&str, &[&str]); 5] = [
                 ("lang", &["fa", "en"]),
                 ("theme", &["system", "light", "dark"]),
                 ("fallback", &["on", "off"]),
+                ("turns", &["10", "24", "40", "100"]),
+                ("tokens", &["200000", "1000000", "2000000", "5000000"]),
             ];
             for (name, values) in allowed {
                 let value = text(name);
@@ -657,6 +676,7 @@ fn answer(shared: &Arc<Shared>, ports: (u16, u16), mut request: Request) {
             "/tools.js" => Some((TOOLS.as_bytes(), "tools.js")),
             "/offers.js" => Some((OFFERS.as_bytes(), "offers.js")),
             "/chats.js" => Some((CHATS.as_bytes(), "chats.js")),
+            "/prefs.js" => Some((PREFS.as_bytes(), "prefs.js")),
             "/markdown.js" => Some((MARKDOWN.as_bytes(), "markdown.js")),
             "/vendor.js" => Some((VENDOR, "vendor.js")),
             "/vendor.css" => Some((VENDOR_STYLE.as_bytes(), "vendor.css")),

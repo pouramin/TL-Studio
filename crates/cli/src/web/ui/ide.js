@@ -262,7 +262,36 @@ function makeState(path, content) {
   });
 }
 
+/* Files that are looked at rather than edited */
+
+const SEEN = /\.(png|jpe?g|gif|webp|avif|bmp|ico|pdf|mp4|m4v|webm|ogv|mp3|wav|ogg|oga|m4a)$/i;
+const MARKDOWN = /\.(md|markdown)$/i;
+
+async function viewFile(path) {
+  let node;
+  if (MARKDOWN.test(path)) {
+    node = element("article", "reply");
+    node.append(markdown((await api("read", { path })).content));
+  } else {
+    // In a frame: the preview server lets no other page embed its files.
+    node = element("iframe");
+    node.title = path;
+    node.src = new URL(path.split("/").map(encodeURIComponent).join("/"), info.previewUrl).href;
+  }
+  $("viewer").replaceChildren(node);
+  $("viewer-name").textContent = path;
+  tab("viewer");
+  view("side");
+}
+$("viewer-close").onclick = () => {
+  $("viewer").replaceChildren();
+  tab("preview");
+};
+$("view-file").onclick = () => current && viewFile(current).catch(failed);
+
 async function openFile(path, line, column) {
+  if (SEEN.test(path)) return viewFile(path).catch(failed);
+  $("view-file").hidden = !MARKDOWN.test(path) && !/\.svg$/i.test(path);
   try {
     if (!buffers.has(path)) {
       const { content, mark } = await api("read", { path });

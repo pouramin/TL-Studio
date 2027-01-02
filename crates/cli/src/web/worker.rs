@@ -12,7 +12,7 @@ use std::sync::Arc;
 use tl_agent::checkpoint::{Change, Checkpoints};
 use tl_agent::providers::{self, Protocol};
 use tl_agent::tools::{TRIAL, Toolbox};
-use tl_agent::{Conversation, End, Event, Limits, run_checked};
+use tl_agent::{Conversation, End, Event, run_checked};
 
 const MAX_DIFF_LINES: usize = 400;
 const MAX_DIFF_BYTES: usize = 400_000;
@@ -218,7 +218,7 @@ pub(super) fn run(shared: &Arc<Shared>, root: &Path, text: &str) -> Result<(), S
                 }];
                 let mut seeing = !pictures.is_empty();
                 loop {
-                    let outcome = run_checked(&mut chat, &mut tools, Limits::default(),
+                    let outcome = run_checked(&mut chat, &mut tools, super::prefs::limits(),
                                               &mut changed, |event| show(shared, event)).await;
                     // A model that takes no pictures gets the words alone.
                     if seeing && outcome.as_ref().err().is_some_and(|e| images::refused(e)) {

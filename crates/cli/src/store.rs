@@ -294,7 +294,7 @@ pub fn delete_chat(root: &Path, id: &str) -> Result<(), String> {
         return Err("no such chat".into());
     }
     let dir = sessions_dir(root)?;
-    for kind in ["json", "events"] {
+    for kind in ["json", "events", "title"] {
         let _ = fs::remove_file(dir.join(format!("{id}.{kind}")));
     }
     Ok(())
@@ -305,12 +305,60 @@ pub fn chat_events_path(root: &Path, id: &str) -> Result<PathBuf, String> {
     Ok(sessions_dir(root)?.join(format!("{id}.events")))
 }
 
-/// The chats, newest first, each named by what was first asked in it.
+/// The commands the person let run without asking, in this project.
+pub fn allowed(root: &Path) -> Vec<String> {
+    let all = config_dir().map(|d| read_json(&d.join("permissions.json")));
+    let list = all.ok().map(|v| v[&*root.to_string_lossy()].clone());
+    list.and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default()
+}
+
+fn save_allowed(root: &Path, list: Vec<String>) -> Result<(), String> {
+    let path = config_dir()?.join("permissions.json");
+    let mut all = read_json(&path);
+    if !all.is_object() {
+        all = serde_json::json!({});
+    }
+    all[&*root.to_string_lossy()] = list.into();
+    write_private(&path, &all.to_string())
+}
+
+pub fn allow(root: &Path, command: &str) -> Result<(), String> {
+    let mut list = allowed(root);
+    if !list.iter().any(|c| c == command) {
+        list.push(command.to_string());
+    }
+    save_allowed(root, list)
+}
+
+pub fn forbid(root: &Path, command: &str) -> Result<(), String> {
+    let mut list = allowed(root);
+    list.retain(|c| c != command);
+    save_allowed(root, list)
+}
+
+/// Gives a chat a name of the person's own.
+pub fn name_chat(root: &Path, id: &str, title: &str) -> Result<(), String> {
+    if !is_chat_id(id) {
+        return Err("no such chat".into());
+    }
+    let title: String = title.trim().chars().take(60).collect();
+    write_private(&sessions_dir(root)?.join(format!("{id}.title")), &title)
+}
+
+/// The chats, newest first, each named as the person did or by what was first
+/// asked in it.
 pub fn chats(root: &Path) -> Vec<(String, String)> {
     chat_ids(root)
         .into_iter()
         .rev()
         .map(|id| {
+            let named = sessions_dir(root)
+                .ok()
+                .and_then(|d| fs::read_to_string(d.join(format!("{id}.title"))).ok());
+            if let Some(title) = named.filter(|t| !t.is_empty()) {
+                return (id, title);
+            }
             let events = chat_events_path(root, &id).map_or(Value::Null, |p| read_json(&p));
             let title = events
                 .as_array()

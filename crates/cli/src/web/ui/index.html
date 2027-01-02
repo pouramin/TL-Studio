@@ -60,6 +60,8 @@
     <div id="chats" hidden>
       <select id="chat-list" dir="auto" data-title="chats"></select>
       <button type="button" id="chat-new" class="btn ghost square" data-title="newChat"><svg class="icon"><use href="#i-plus"/></svg></button>
+      <button type="button" id="chat-rename" class="btn ghost square" data-title="rename"><svg class="icon"><use href="#i-edit"/></svg></button>
+      <button type="button" id="reveal" class="btn ghost square" data-title="reveal"><svg class="icon"><use href="#i-open"/></svg></button>
       <button type="button" id="chat-delete" class="btn ghost square" data-title="deleteChat"><svg class="icon"><use href="#i-trash"/></svg></button>
     </div>
     <div id="scroll">
@@ -202,6 +204,10 @@
         </div>
       </div>
     <div id="panes">
+    <div id="viewer-pane" hidden>
+      <div class="tool-row"><bdi id="viewer-name" class="hint" dir="ltr"></bdi><span class="grow"></span><button id="viewer-close" class="row-button" type="button" data-title="close"><svg class="icon"><use href="#i-close"/></svg></button></div>
+      <div id="viewer"></div>
+    </div>
     <div id="preview-pane">
       <div id="no-preview" class="empty">
         <svg viewBox="0 0 160 110" aria-hidden="true">
@@ -227,6 +233,7 @@
             <button id="save" class="btn primary small" type="button" data-t="save"></button>
             <button id="find" class="btn ghost small" type="button"><svg class="icon small"><use href="#i-search"/></svg><span data-t="find"></span></button>
             <button id="rename-symbol" class="btn ghost small" type="button" data-t="renameSymbol" title="F2"></button>
+            <button id="view-file" class="btn ghost small" type="button" data-t="view" hidden></button>
             <button id="full-check" class="btn ghost small" type="button" data-t="fullCheck"></button>
             <span id="editor-note" class="hint"></span>
             <span class="grow"></span>
@@ -285,10 +292,14 @@
           <select id="theme"><option value="system" data-t="themeSystem"></option><option value="light" data-t="themeLight"></option><option value="dark" data-t="themeDark"></option></select>
         </label>
       </div>
+      <label class="field"><span data-t="textSize"></span>
+        <select id="text-size"><option value="small" data-t="small"></option><option value="default" data-t="normal"></option><option value="large" data-t="large"></option></select>
+      </label>
       <label class="field"><span data-t="service"></span><select id="provider" autofocus></select></label>
       <div class="joined">
         <button type="button" id="free-button" class="btn secondary grow" data-t="freeModels"></button>
         <button type="button" id="tools-button" class="btn secondary grow" data-t="agentTools"></button>
+        <button type="button" id="limits-button" class="btn secondary grow" data-t="limits"></button>
       </div>
       <label class="field" id="key-row"><span data-t="key"></span>
         <input id="key" type="password" autocomplete="off" dir="ltr">
@@ -338,6 +349,29 @@
     </form>
     <p id="tool-note" class="hint bad" role="status"></p>
   </div>
+</dialog>
+
+<dialog id="limits">
+  <div class="dialog-head"><h2 data-t="limits"></h2><button type="button" class="btn ghost square" data-close data-title="close"><svg class="icon"><use href="#i-close"/></svg></button></div>
+  <div class="dialog-body">
+    <div class="two">
+      <label class="field"><span data-t="maxTurns"></span>
+        <select id="turns"><option>10</option><option>24</option><option>40</option><option>100</option></select>
+      </label>
+      <label class="field"><span data-t="maxTokens"></span>
+        <select id="tokens"><option value="200000">200K</option><option value="1000000">1M</option><option value="2000000">2M</option><option value="5000000">5M</option></select>
+      </label>
+    </div>
+    <h3 data-t="allowedCommands"></h3>
+    <div id="permission-list"></div>
+  </div>
+</dialog>
+
+<dialog id="palette">
+  <form id="palette-form" class="dialog-body">
+    <input id="palette-input" dir="auto" autocomplete="off" data-hold="paletteHold">
+    <div id="palette-list" dir="ltr"></div>
+  </form>
 </dialog>
 
 <dialog id="projects">
@@ -442,5 +476,6 @@
 <script src="tools.js"></script>
 <script src="offers.js"></script>
 <script src="chats.js"></script>
+<script src="prefs.js"></script>
 </body>
 </html>

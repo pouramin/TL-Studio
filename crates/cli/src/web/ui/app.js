@@ -37,6 +37,8 @@ const STRINGS = {
     discardSure: "تغییرات ذخیره‌نشده دور ریخته شود؟", discard: "دور بریز", changedElsewhere: "این فایل بیرون از ویرایشگر تغییر کرده. نسخه‌ی شما جایگزینش شود؟", overwrite: "جایگزین کن",
     terminal: "ترمینال", newTerminal: "ترمینال جدید", shellEnded: "[پوسته بسته شد]", console: "کنسول", problems: "خطاها", panel: "ترمینال، کنسول و خطاها", noProblems: "خطایی پیدا نشد.",
     noConsole: "برنامه‌ی داخل پیش‌نمایش هنوز چیزی ننوشته و خطایی نداده.", fixIt: "ایجنت درستش کند", fixThese: "این خطاها را پیدا و رفع کن:", syntaxError: "اینجا نحو کد درست نیست؛ همین‌جا و کمی قبلش را ببین.", missingHere: "اینجا «$» کم است.",
+    view: "نمایش",
+    limits: "سقف‌ها و مجوزها", maxTurns: "بیشترین تعداد قدم در هر کار", maxTokens: "بیشترین توکن در هر کار", allowedCommands: "دستورهایی که بدون پرسیدن اجرا می‌شوند (این پروژه)", noneAllowed: "هیچ‌کدام.", textSize: "اندازه‌ی نوشته", small: "کوچک", normal: "معمولی", large: "بزرگ", reveal: "باز کردن پوشه", paletteHold: "نام کار یا فایل…",
     ownAnswer: "پاسخ خودتان", youDecide: "خودت تصمیم بگیر",
     tree: "پوشه‌های پروژه",
     agentTools: "ابزارهای ایجنت", toolsAbout: "سرورهای MCP که ایجنت فقط وقتی لازم شد و با اجازه‌ی شما روشن می‌کند. دستوری که اضافه می‌کنید روی کامپیوتر شما اجرا می‌شود؛ فقط از منبع مطمئن.", addTool: "افزودن ابزار", toolName: "نام (انگلیسی)", toolCommand: "دستور اجرا، مثلاً npx -y package", toolDescription: "به چه کاری می‌آید", notInstalled: "برنامه‌اش نصب نیست",
@@ -108,6 +110,8 @@ const STRINGS = {
     discardSure: "Throw away the unsaved changes?", discard: "Throw away", changedElsewhere: "This file changed outside the editor. Replace it with yours?", overwrite: "Replace",
     terminal: "Terminal", newTerminal: "New terminal", shellEnded: "[the shell ended]", console: "Console", problems: "Problems", panel: "Terminal, console and problems", noProblems: "No problems found.",
     noConsole: "The app in the preview has printed nothing and broken nothing yet.", fixIt: "Let the agent fix it", fixThese: "Find and fix these errors:", syntaxError: "The syntax is wrong here; look here and just before.", missingHere: "“$” is missing here.",
+    view: "View",
+    limits: "Limits and permissions", maxTurns: "Most steps in one task", maxTokens: "Most tokens in one task", allowedCommands: "Commands that run without asking (this project)", noneAllowed: "None.", textSize: "Text size", small: "Small", normal: "Normal", large: "Large", reveal: "Open the folder", paletteHold: "An action or a file…",
     ownAnswer: "Your own answer", youDecide: "You decide",
     tree: "Project folders",
     agentTools: "Agent tools", toolsAbout: "MCP servers the agent starts only when needed and only if you allow. A command you add runs on your computer; use ones you trust.", addTool: "Add a tool", toolName: "Name", toolCommand: "Start command, e.g. npx -y package", toolDescription: "What it is for", notInstalled: "its program is not installed",
@@ -483,8 +487,8 @@ function reloadPreview() {
 }
 
 function tab(name) {
-  for (const other of ["preview", "code", "changes"]) {
-    $("tab-" + other).classList.toggle("on", other === name);
+  for (const other of ["preview", "code", "changes", "viewer"]) {
+    $("tab-" + other)?.classList.toggle("on", other === name);
     $(other + "-pane").hidden = other !== name;
   }
   $("preview-tools").hidden = name !== "preview";
