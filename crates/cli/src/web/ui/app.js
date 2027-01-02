@@ -37,6 +37,9 @@ const STRINGS = {
     discardSure: "تغییرات ذخیره‌نشده دور ریخته شود؟", discard: "دور بریز", changedElsewhere: "این فایل بیرون از ویرایشگر تغییر کرده. نسخه‌ی شما جایگزینش شود؟", overwrite: "جایگزین کن",
     terminal: "ترمینال", newTerminal: "ترمینال جدید", shellEnded: "[پوسته بسته شد]", console: "کنسول", problems: "خطاها", panel: "ترمینال، کنسول و خطاها", noProblems: "خطایی پیدا نشد.",
     noConsole: "برنامه‌ی داخل پیش‌نمایش هنوز چیزی ننوشته و خطایی نداده.", fixIt: "ایجنت درستش کند", fixThese: "این خطاها را پیدا و رفع کن:", syntaxError: "اینجا نحو کد درست نیست؛ همین‌جا و کمی قبلش را ببین.", missingHere: "اینجا «$» کم است.",
+    agentTools: "ابزارهای ایجنت", toolsAbout: "سرورهای MCP که ایجنت فقط وقتی لازم شد و با اجازه‌ی شما روشن می‌کند. دستوری که اضافه می‌کنید روی کامپیوتر شما اجرا می‌شود؛ فقط از منبع مطمئن.", addTool: "افزودن ابزار", toolName: "نام (انگلیسی)", toolCommand: "دستور اجرا، مثلاً npx -y package", toolDescription: "به چه کاری می‌آید", notInstalled: "برنامه‌اش نصب نیست",
+    noVision: "این مدل عکس نمی‌پذیرد؛ بدون عکس ادامه می‌دهم.",
+    renameSymbol: "تغییر نام", renameWhere: "نشانگر را روی یک نام بگذارید.", saveFirst: "اول تغییرها را ذخیره کنید.", renamed: "نام تغییر کرد؛ تعداد فایل: ", renameBySearch: "سرور زبان نداریم؛ موارد را بررسی و جایگزین کنید.",
     chats: "گفتگوها", newChat: "گفتگوی تازه", deleteChat: "حذف گفتگو", deleteChatSure: "این گفتگو برای همیشه حذف شود؟ فایل‌های پروژه دست نمی‌خورند.", attach: "ضمیمه کردن فایل", detach: "برداشتن", attachedFiles: "فایل‌های ضمیمه:", tooBig: "بزرگ‌تر از ۳ مگابایت است",
     merge: "ادغام", mergeSure: "هم اینجا و هم روی سرور تغییرهای تازه هست. ادغام شوند؟", mergeConflicts: "بعضی فایل‌ها در هر دو طرف تغییر کرده‌اند. برای هر کدام تصمیم بگیرید:", mergeReady: "تداخلی نمانده؛ برای پایان ادغام «ثبت» را بزنید.", mergeAbort: "لغو ادغام", keepMine: "مال من", keepTheirs: "مال سرور", askAgent: "از ایجنت بخواه", resolved: "حل شد", resolveTask: "تداخل Git را در این فایل حل کن، تغییرهای مهم هر دو طرف را نگه دار و علامت‌های تداخل را پاک کن:",
     testModel: "آزمایش این مدل", testFree: "آزمایش مدل‌ها", testing: "در حال آزمایش… (تا دو دقیقه)", testPassed: "کار کرد", testFailed: "رد شد:", secondsShort: " ثانیه", noFreeToTest: "مدل رایگان مشخصی ندارد؛ در تنظیمات یک مدل انتخاب و همان‌جا آزمایش کنید.", fallback: "وقتی سقف مدل پر شد، خودکار با مدل رایگان دیگری ادامه بده",
@@ -103,6 +106,9 @@ const STRINGS = {
     discardSure: "Throw away the unsaved changes?", discard: "Throw away", changedElsewhere: "This file changed outside the editor. Replace it with yours?", overwrite: "Replace",
     terminal: "Terminal", newTerminal: "New terminal", shellEnded: "[the shell ended]", console: "Console", problems: "Problems", panel: "Terminal, console and problems", noProblems: "No problems found.",
     noConsole: "The app in the preview has printed nothing and broken nothing yet.", fixIt: "Let the agent fix it", fixThese: "Find and fix these errors:", syntaxError: "The syntax is wrong here; look here and just before.", missingHere: "“$” is missing here.",
+    agentTools: "Agent tools", toolsAbout: "MCP servers the agent starts only when needed and only if you allow. A command you add runs on your computer; use ones you trust.", addTool: "Add a tool", toolName: "Name", toolCommand: "Start command, e.g. npx -y package", toolDescription: "What it is for", notInstalled: "its program is not installed",
+    noVision: "This model takes no pictures; going on without them.",
+    renameSymbol: "Rename", renameWhere: "Put the cursor on a name.", saveFirst: "Save your changes first.", renamed: "Renamed; files changed: ", renameBySearch: "No language server here; check the matches and replace them.",
     chats: "Chats", newChat: "New chat", deleteChat: "Delete chat", deleteChatSure: "Delete this chat for good? The project's files are not touched.", attach: "Attach a file", detach: "Remove", attachedFiles: "Attached files:", tooBig: "is larger than 3 MB",
     merge: "Merge", mergeSure: "There are new changes both here and on the server. Merge them?", mergeConflicts: "Some files changed on both sides. Decide for each:", mergeReady: "Nothing left to decide; press Commit to finish the merge.", mergeAbort: "Cancel the merge", keepMine: "Keep mine", keepTheirs: "Keep theirs", askAgent: "Ask the agent", resolved: "Resolved", resolveTask: "Resolve the Git conflict in this file, keeping what matters from both sides, and remove the conflict marks:",
     testModel: "Test this model", testFree: "Test models", testing: "Testing… (up to two minutes)", testPassed: "it works", testFailed: "failed:", secondsShort: " s", noFreeToTest: "It names no free model; pick one in Settings and test it there.", fallback: "When a model reaches its limit, go on with another free one",
@@ -357,6 +363,9 @@ function show(event) {
       break;
     case "no_backup":
       note(t("noBackup"), "bad");
+      break;
+    case "no_vision":
+      note(t("noVision"));
       break;
     case "asked":
       note(t(event.yes ? "allowed" : "denied") + event.command);

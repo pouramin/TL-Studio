@@ -288,7 +288,11 @@ select {
 #attached { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { border: 1px solid var(--line); background: var(--tint); color: var(--text); border-radius: 99px; padding: 2px 10px; font: inherit; font-size: 12px; cursor: pointer; }
 .node.conflict { flex-wrap: wrap; height: auto; }
+.node.conflict .label { flex-basis: calc(100% - 30px); }
 .card.merge { margin: 0 0 8px; }
+#agent-tools { width: min(620px, 94vw); }
+.dialog-body.flush { padding: 0; }
+.joined > .grow { flex: 1; }
 .good-badge { background: var(--good-tint); color: var(--good); }
 #offers { width: min(720px, 94vw); }
 #offers-list h3 { font-size: 14px; margin: 14px 0 4px; }

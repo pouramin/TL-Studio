@@ -2,7 +2,7 @@
 //! standard input and output.
 
 use crate::tools::{is_private_name, kill_group, plain};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::path::Path;
 use std::process::Stdio;
@@ -14,7 +14,7 @@ use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 const ANSWER_LIMIT: Duration = Duration::from_secs(180);
 
 /// One entry of the catalog of outside tool servers.
-#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Server {
     pub name: String,
     #[serde(default)]

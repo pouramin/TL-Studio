@@ -1,6 +1,7 @@
 //! One task from the page, run to its end on its own thread.
 
 use super::Shared;
+use super::images;
 use super::models::{self, Pick};
 use crate::agent::{Chat, Options, Setup, open_chat, setup};
 use crate::store;
@@ -179,6 +180,14 @@ pub(super) fn run(shared: &Arc<Shared>, root: &Path, text: &str) -> Result<(), S
         None => store::session_for(root, &chat_id, &setup.provider.id, &setup.model)?,
     };
 
+    // Pictures the message names are shown to the model with it.
+    let pictures = images::named_in(root, text);
+    if !pictures.is_empty() {
+        let mut history = chat.history()?;
+        images::add(&mut history, setup.provider.protocol, &pictures);
+        chat.restore(history)?;
+    }
+
     let asker = shared.clone();
     let mut tools = Toolbox::open(root, Box::new(move |command| asker.ask(command)))?;
     tools.use_sandbox();
@@ -203,9 +212,23 @@ pub(super) fn run(shared: &Arc<Shared>, root: &Path, text: &str) -> Result<(), S
                     provider: setup.provider.id.clone(),
                     model: setup.model.clone(),
                 }];
+                let mut seeing = !pictures.is_empty();
                 loop {
                     let outcome = run_checked(&mut chat, &mut tools, Limits::default(),
                                               &mut changed, |event| show(shared, event)).await;
+                    // A model that takes no pictures gets the words alone.
+                    if seeing && outcome.as_ref().err().is_some_and(|e| images::refused(e)) {
+                        seeing = false;
+                        let Ok(mut history) = chat.history() else {
+                            break outcome;
+                        };
+                        images::remove(&mut history);
+                        if chat.restore(history).is_ok() {
+                            shared.push(json!({"t": "no_vision"}));
+                            continue;
+                        }
+                        break outcome;
+                    }
                     let limited = outcome.as_ref().err().is_some_and(|e| models::is_limit(e));
                     if !limited
                         || setup.provider.protocol != Protocol::Openai
@@ -246,7 +269,9 @@ pub(super) fn run(shared: &Arc<Shared>, root: &Path, text: &str) -> Result<(), S
     };
     session.provider = setup.provider.id.clone();
     session.model = setup.model.clone();
+    // Pictures are not kept: they are large, and sent once.
     session.history = chat.history()?;
+    images::remove(&mut session.history);
     store::save_session(&session)?;
     let outcome = outcome?;
     let (ok, reason) = match outcome.end {

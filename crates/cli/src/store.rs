@@ -401,16 +401,25 @@ pub fn projects_dir() -> Result<PathBuf, String> {
     Ok(PathBuf::from(home).join("TLStudio-projects"))
 }
 
+/// What the person wrote into `tools.json`.
+pub fn own_tools() -> Result<Vec<Server>, String> {
+    let path = config_dir()?.join("tools.json");
+    let Ok(text) = fs::read_to_string(&path) else {
+        return Ok(Vec::new());
+    };
+    serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+pub fn save_own_tools(tools: &[Server]) -> Result<(), String> {
+    let text = serde_json::to_string_pretty(tools).map_err(|e| e.to_string())?;
+    write_private(&config_dir()?.join("tools.json"), &text)
+}
+
 /// The outside tool servers: the built-in ones, replaced or added to by
 /// `tools.json` in the configuration folder.
 pub fn tool_servers() -> Result<Vec<Server>, String> {
     let mut servers = default_servers();
-    let path = config_dir()?.join("tools.json");
-    let Ok(text) = fs::read_to_string(&path) else {
-        return Ok(servers);
-    };
-    let own: Vec<Server> =
-        serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+    let own = own_tools()?;
     servers.retain(|s| own.iter().all(|o| o.name != s.name));
     // An entry with no command only takes the built-in one away.
     servers.extend(own.into_iter().filter(|s| !s.command.is_empty()));

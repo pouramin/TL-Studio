@@ -99,3 +99,59 @@ $("task").addEventListener("paste", (e) => {
   e.preventDefault();
   attach(files);
 });
+
+/* The outside tools the agent can ask for */
+
+async function tools(body) {
+  $("tool-note").textContent = "";
+  let list;
+  try {
+    ({ tools: list } = await api("tools", body));
+  } catch (error) {
+    $("tool-note").textContent = error.message;
+    return false;
+  }
+  $("tool-list").replaceChildren(
+    ...list.map((tool) => {
+      const card = element("div", "card offer");
+      const head = element("div", "row");
+      const check = element("input");
+      check.type = "checkbox";
+      check.checked = tool.on;
+      const label = element("label", "check-row");
+      label.append(check, element("bdi", "", tool.name));
+      head.append(label, element("span", "grow"));
+      if (!tool.installed) head.append(element("span", "hint bad", t("notInstalled")));
+      check.onchange = () => tools(check.checked ? { on: tool.name } : { off: tool.name });
+      // A built-in one can only be turned off; one's own is taken away.
+      if (!tool.builtin) {
+        check.disabled = true;
+        const remove = element("button", "btn ghost small", t("detach"));
+        remove.type = "button";
+        remove.onclick = () => tools({ remove: tool.name });
+        head.append(remove);
+      }
+      card.append(head);
+      const about = element("p", "hint", tool.description);
+      about.dir = "auto";
+      card.append(about);
+      if (tool.command) {
+        const command = element("p", "hint offer-models", tool.command);
+        command.dir = "ltr";
+        card.append(command);
+      }
+      return card;
+    }),
+  );
+  return true;
+}
+
+$("tools-button").onclick = () => {
+  $("settings").close();
+  $("agent-tools").showModal();
+  tools({});
+};
+$("tool-add").onsubmit = async (e) => {
+  e.preventDefault();
+  if (await tools({ add: { name: $("tool-name").value, command: $("tool-command").value, description: $("tool-about").value } })) e.target.reset();
+};

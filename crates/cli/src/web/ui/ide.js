@@ -393,6 +393,46 @@ async function reloadBuffers() {
   }
 }
 
+// Renames the name at the cursor wherever the language server knows it.
+async function renameSymbol() {
+  if (!editor || !current || busyNow) return;
+  const head = editor.state.selection.main.head;
+  const range = editor.state.wordAt(head);
+  if (!range) return intelNote(t("renameWhere"));
+  const word = editor.state.sliceDoc(range.from, range.to);
+  if ([...buffers.values()].some((b) => b.dirty)) return intelNote(t("saveFirst"));
+  const name = await askName(t("renameSymbol") + ": " + word, word);
+  if (!name || name === word) return;
+  const line = editor.state.doc.lineAt(head);
+  intelNote(t("loading"));
+  try {
+    const answer = await api("intel/rename", { path: current, content: editor.state.doc.toString(), line: line.number - 1, column: head - line.from, word, newName: name });
+    if (answer.unsupported) {
+      // Looking through the text is all that can be done without a server.
+      intelNote(t("renameBySearch"));
+      searchFor(word, { word: true, case: true });
+      $("replace-text").value = name;
+      return;
+    }
+    await reloadBuffers();
+    await refresh();
+    loadProblems();
+    intelNote(answer.files.length ? t("renamed") + answer.files.length.toLocaleString(lang) : t("renameWhere"));
+  } catch (error) {
+    intelNote(error.message);
+  }
+}
+$("rename-symbol").onclick = renameSymbol;
+$("editor").addEventListener(
+  "keydown",
+  (e) => {
+    if (e.key !== "F2") return;
+    e.preventDefault();
+    renameSymbol();
+  },
+  true,
+);
+
 function editorBusy(busy) {
   if (busy === busyNow) return;
   busyNow = busy;

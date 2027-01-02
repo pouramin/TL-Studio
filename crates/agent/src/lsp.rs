@@ -365,6 +365,7 @@ impl Session {
                     "completion": {"completionItem": {"snippetSupport": false}},
                     "hover": {"contentFormat": ["plaintext", "markdown"]},
                     "definition": {},
+                    "rename": {},
                 }},
             }),
             START_LIMIT,
@@ -535,6 +536,20 @@ impl Session {
             .collect())
     }
 
+    /// What must change in which files for the name here to become `new`.
+    pub fn rename(
+        &mut self,
+        file: &str,
+        line: u64,
+        column: u64,
+        new: &str,
+    ) -> Result<Vec<(String, Vec<TextEdit>)>, String> {
+        let mut position = self.at(file, line, column);
+        position["newName"] = new.into();
+        let result = self.request("textDocument/rename", position, START_LIMIT)?;
+        workspace_edit(&self.root, &result)
+    }
+
     /// The server's errors and warnings for a file it has been told about,
     /// waiting up to `wait` for them; `None` if it has said nothing yet.
     pub fn diagnostics(
@@ -639,6 +654,82 @@ fn hover_text(contents: &Value) -> String {
 }
 
 /// The path in the project of a file address, if it is inside it.
+/// One replacement: from line and column to line and column, in UTF-16 units.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TextEdit {
+    pub start: (u64, u64),
+    pub end: (u64, u64),
+    pub text: String,
+}
+
+/// The changes a server asks for, all inside the project or not at all.
+fn workspace_edit(root: &Path, edit: &Value) -> Result<Vec<(String, Vec<TextEdit>)>, String> {
+    let mut all = Vec::new();
+    let mut add = |address: &str, edits: &Value| -> Result<(), String> {
+        let path = within(root, address).ok_or("the change reaches outside the project")?;
+        let list = edits.as_array().into_iter().flatten().map(|e| {
+            let point = |p: &Value| Some((p["line"].as_u64()?, p["character"].as_u64()?));
+            Some(TextEdit {
+                start: point(&e["range"]["start"])?,
+                end: point(&e["range"]["end"])?,
+                text: e["newText"].as_str()?.to_string(),
+            })
+        });
+        let list: Option<Vec<TextEdit>> = list.collect();
+        all.push((path, list.ok_or("the server's change could not be read")?));
+        Ok(())
+    };
+    if let Some(changes) = edit["documentChanges"].as_array() {
+        for change in changes {
+            if !change["kind"].is_null() {
+                return Err("this rename also moves files, which is not done here".into());
+            }
+            let address = change["textDocument"]["uri"].as_str().unwrap_or_default();
+            add(address, &change["edits"])?;
+        }
+    } else {
+        for (address, edits) in edit["changes"].as_object().into_iter().flatten() {
+            add(address, edits)?;
+        }
+    }
+    Ok(all)
+}
+
+/// `content` with the replacements made.
+pub fn apply_edits(content: &str, edits: &[TextEdit]) -> Result<String, String> {
+    let lines: Vec<usize> = std::iter::once(0)
+        .chain(content.match_indices('\n').map(|(at, _)| at + 1))
+        .collect();
+    let offset = |(line, column): (u64, u64)| -> Option<usize> {
+        let start = *lines.get(line as usize)?;
+        let mut units = 0;
+        for (at, c) in content[start..].char_indices() {
+            if units >= column || c == '\n' || c == '\r' {
+                return Some(start + at);
+            }
+            units += c.len_utf16() as u64;
+        }
+        Some(content.len())
+    };
+    let mut ranges = Vec::new();
+    for edit in edits {
+        let (from, to) = offset(edit.start)
+            .zip(offset(edit.end))
+            .filter(|(from, to)| from <= to)
+            .ok_or("the change does not fit the file")?;
+        ranges.push((from, to, &edit.text));
+    }
+    ranges.sort_by_key(|(from, to, _)| (*from, *to));
+    if ranges.windows(2).any(|pair| pair[0].1 > pair[1].0) {
+        return Err("the changes overlap".into());
+    }
+    let mut out = content.to_string();
+    for (from, to, text) in ranges.into_iter().rev() {
+        out.replace_range(from..to, text);
+    }
+    Ok(out)
+}
+
 fn within(root: &Path, address: &str) -> Option<String> {
     let mut bytes = Vec::new();
     let mut rest = address.strip_prefix("file://")?.bytes();
@@ -697,5 +788,27 @@ mod tests {
             hover_text(&json!({"value": "```ts\nlet a: number\n```"})),
             "let a: number"
         );
+    }
+}
+
+#[cfg(test)]
+mod rename_tests {
+    use super::*;
+
+    #[test]
+    fn edits_count_columns_as_the_protocol_does() {
+        let edit = |line, from, to, text: &str| TextEdit {
+            start: (line, from),
+            end: (line, to),
+            text: text.into(),
+        };
+        // The face takes two units.
+        let out = apply_edits(
+            "a = 1\r\n\"\u{1F600}\" + a\n",
+            &[edit(1, 7, 8, "total"), edit(0, 0, 1, "total")],
+        );
+        assert_eq!(out.unwrap(), "total = 1\r\n\"\u{1F600}\" + total\n");
+        assert!(apply_edits("ab", &[edit(0, 0, 2, "x"), edit(0, 1, 2, "y")]).is_err());
+        assert!(apply_edits("ab", &[edit(5, 0, 1, "x")]).is_err());
     }
 }

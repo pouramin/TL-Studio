@@ -6,12 +6,14 @@ mod dev;
 mod files;
 mod git;
 mod ide;
+mod images;
 mod intel;
 mod models;
 mod offers;
 mod preview;
 mod search;
 mod terminal;
+mod toolbox;
 mod worker;
 
 use crate::agent::Options;
@@ -446,6 +448,7 @@ fn act(shared: &Arc<Shared>, preview_port: u16, path: &str, body: Value) -> Resu
             shared.changed.notify_all();
         }
         "/api/stop" => shared.halt(),
+        "/api/tools" => return toolbox::act(&body),
         "/api/chat" => shared.chat(&text("id"), &text("delete"))?,
         "/api/attach" => {
             let root = shared.project().ok_or("open a project first")?;

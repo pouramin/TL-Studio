@@ -173,6 +173,29 @@ pub(super) fn act(
             }
             Ok(json!({"places": places}))
         }
+        "rename" => {
+            let new = body["newName"].as_str().unwrap_or_default().trim();
+            if new.is_empty() || new.chars().any(|c| c.is_whitespace() || c.is_control()) {
+                return Err("that is not a name".into());
+            }
+            let Ok(server) = server else {
+                // Without a server the page offers search and replace.
+                return Ok(json!({"unsupported": true}));
+            };
+            let changes = server.rename(&place.path, line, column, new)?;
+            // Every file is worked out before any is written.
+            let mut done = Vec::new();
+            for (path, edits) in changes {
+                let full = files::inside(root, &path)?;
+                let old = std::fs::read_to_string(&full).map_err(|e| format!("{path}: {e}"))?;
+                done.push((path, lsp::apply_edits(&old, &edits)?));
+            }
+            for (path, content) in &done {
+                files::write(root, path, content, None)?;
+            }
+            let paths: Vec<&String> = done.iter().map(|(path, _)| path).collect();
+            Ok(json!({"files": paths}))
+        }
         _ => Err("unknown request".into()),
     }
 }

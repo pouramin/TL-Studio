@@ -214,6 +214,7 @@
           <div class="tool-row">
             <button id="save" class="btn primary small" type="button" data-t="save"></button>
             <button id="find" class="btn ghost small" type="button"><svg class="icon small"><use href="#i-search"/></svg><span data-t="find"></span></button>
+            <button id="rename-symbol" class="btn ghost small" type="button" data-t="renameSymbol" title="F2"></button>
             <button id="full-check" class="btn ghost small" type="button" data-t="fullCheck"></button>
             <span id="editor-note" class="hint"></span>
             <span class="grow"></span>
@@ -271,7 +272,10 @@
         </label>
       </div>
       <label class="field"><span data-t="service"></span><select id="provider" autofocus></select></label>
-      <button type="button" id="free-button" class="btn secondary" data-t="freeModels"></button>
+      <div class="joined">
+        <button type="button" id="free-button" class="btn secondary grow" data-t="freeModels"></button>
+        <button type="button" id="tools-button" class="btn secondary grow" data-t="agentTools"></button>
+      </div>
       <label class="field" id="key-row"><span data-t="key"></span>
         <input id="key" type="password" autocomplete="off" dir="ltr">
         <small class="hint" id="key-hint"></small>
@@ -303,6 +307,22 @@
     </div>
     <p id="offers-note" class="hint" role="status"></p>
     <div id="offers-list"></div>
+  </div>
+</dialog>
+
+<dialog id="agent-tools">
+  <div class="dialog-head"><h2 data-t="agentTools"></h2><button type="button" class="btn ghost square" data-close data-title="close"><svg class="icon"><use href="#i-close"/></svg></button></div>
+  <div class="dialog-body">
+    <p class="hint" data-t="toolsAbout"></p>
+    <div id="tool-list"></div>
+    <form id="tool-add" class="dialog-body flush">
+      <h3 data-t="addTool"></h3>
+      <input id="tool-name" dir="ltr" autocomplete="off" data-hold="toolName">
+      <input id="tool-command" dir="ltr" autocomplete="off" data-hold="toolCommand">
+      <input id="tool-about" dir="auto" autocomplete="off" data-hold="toolDescription">
+      <button class="btn primary small" data-t="addTool"></button>
+    </form>
+    <p id="tool-note" class="hint bad" role="status"></p>
   </div>
 </dialog>
 
