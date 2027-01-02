@@ -10,7 +10,7 @@
 - [x] پیش‌نمایش Markdown، عکس، PDF، صدا و ویدئو
 - [x] انتخاب مدل مناسب هر کار (تصمیم‌گیر)، مصرف هر دسته و سقف هزینه
 - [x] پروتکل‌های OpenAI Responses و Gemini
-- [ ] افزونه‌ها: متغیرهای محیطی، آزمایش اتصال، کاتالوگ (Graphify، Laya، JEV)
+- [x] افزونه‌ها: متغیرهای محیطی، آزمایش اتصال، کاتالوگ (Graphify، Laya، JEV)
 - [ ] ورود با حساب: ChatGPT/Codex، Claude (CLI رسمی)، Gemini، OpenRouter، Hugging Face
 - [ ] بررسی به‌روزرسانی، بسته‌ی npm و انتشار
 

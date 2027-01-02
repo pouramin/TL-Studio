@@ -1,6 +1,7 @@
 //! One task from the page, run to its end on its own thread.
 
 use super::Shared;
+use super::decide;
 use super::images;
 use super::models::{self, Pick};
 use super::router;
@@ -202,6 +203,15 @@ pub(super) fn run(shared: &Arc<Shared>, root: &Path, text: &str) -> Result<(), S
     let mut refused = false;
     if router::on() && options.provider.is_none() {
         let (mut want, mut why) = router::choose(text, shared.failed_tier());
+        let by = router::decider();
+        if by != "rules" && why != "again" {
+            shared.push(json!({"t": "deciding", "by": by}));
+            match decide::tier(&by, text, root) {
+                Ok(tier) => (want, why) = (tier, "asked"),
+                Err(error) => shared.push(json!({"t": "undecided", "by": by,
+                    "error": error.chars().take(300).collect::<String>()})),
+            }
+        }
         if want != router::Tier::Free
             && let Some(budget) = router::over_budget()
             && !allowed_past(shared, budget, &language)

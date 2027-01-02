@@ -2,6 +2,7 @@
 //! machine only, and every request must carry the token the program was
 //! started with.
 
+mod decide;
 mod dev;
 mod files;
 mod git;
@@ -499,7 +500,7 @@ fn act(shared: &Arc<Shared>, preview_port: u16, path: &str, body: Value) -> Resu
             shared.changed.notify_all();
         }
         "/api/stop" => shared.halt(),
-        "/api/tools" => return toolbox::act(&body),
+        "/api/tools" => return toolbox::act(&body, shared.project().as_deref()),
         "/api/chat" if !text("title").is_empty() => {
             let root = shared.project().ok_or("open a project first")?;
             store::name_chat(&root, &text("id"), &text("title"))?;
@@ -507,10 +508,16 @@ fn act(shared: &Arc<Shared>, preview_port: u16, path: &str, body: Value) -> Resu
         }
         "/api/chat" => shared.chat(&text("id"), &text("delete"))?,
         "/api/router" => {
+            let jev_key = text("jevKey");
+            if !jev_key.trim().is_empty() {
+                store::save_key(&decide::jev_account().id, jev_key.trim())?;
+            }
             if body["config"].is_object() {
                 router::configure(&body["config"])?;
             }
-            return Ok(router::state());
+            let mut state = router::state();
+            state["jevKey"] = store::key(&decide::jev_account()).is_some().into();
+            return Ok(state);
         }
         "/api/permissions" => {
             let root = shared.project().ok_or("open a project first")?;

@@ -105,8 +105,9 @@ $("task").addEventListener("paste", (e) => {
 async function tools(body) {
   $("tool-note").textContent = "";
   let list;
+  let offered;
   try {
-    ({ tools: list } = await api("tools", body));
+    ({ tools: list, catalog: offered } = await api("tools", body));
   } catch (error) {
     $("tool-note").textContent = error.message;
     return false;
@@ -122,6 +123,7 @@ async function tools(body) {
       label.append(check, element("bdi", "", tool.name));
       head.append(label, element("span", "grow"));
       if (!tool.installed) head.append(element("span", "hint bad", t("notInstalled")));
+      if (tool.on && tool.installed) head.append(testButton(tool.name));
       check.onchange = () => tools(check.checked ? { on: tool.name } : { off: tool.name });
       // A built-in one can only be turned off; one's own is taken away.
       if (!tool.builtin) {
@@ -140,10 +142,44 @@ async function tools(body) {
         command.dir = "ltr";
         card.append(command);
       }
+      if (tool.env?.length) {
+        const names = element("p", "hint", tool.env.join(", "));
+        names.dir = "ltr";
+        card.append(names);
+      }
       return card;
     }),
   );
+  $("tool-catalog").replaceChildren(
+    ...offered
+      .filter((entry) => !list.some((tool) => tool.name === entry.name))
+      .map((entry) => {
+        const button = element("button", "btn secondary small grow", t("addFromList") + " " + entry.name);
+        button.type = "button";
+        button.title = entry.command + "\n" + entry.url;
+        button.onclick = () => tools({ add: entry });
+        return button;
+      }),
+  );
   return true;
+}
+
+// Starts the server once; a first start may download it.
+function testButton(name) {
+  const button = element("button", "btn ghost small", t("testTool"));
+  button.type = "button";
+  button.onclick = async () => {
+    button.disabled = true;
+    $("tool-note").textContent = t("testing");
+    try {
+      const { tested } = await api("tools", { test: name });
+      $("tool-note").textContent = name + ": " + t("toolWorks") + " " + tested.tools.join(", ");
+    } catch (error) {
+      $("tool-note").textContent = name + ": " + error.message;
+    }
+    button.disabled = false;
+  };
+  return button;
 }
 
 $("tools-button").onclick = () => {
@@ -153,5 +189,5 @@ $("tools-button").onclick = () => {
 };
 $("tool-add").onsubmit = async (e) => {
   e.preventDefault();
-  if (await tools({ add: { name: $("tool-name").value, command: $("tool-command").value, description: $("tool-about").value } })) e.target.reset();
+  if (await tools({ add: { name: $("tool-name").value, command: $("tool-command").value, description: $("tool-about").value, env: $("tool-env").value } })) e.target.reset();
 };

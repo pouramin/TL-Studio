@@ -49,7 +49,11 @@ function tierRow(tier, set) {
 
 $("router-button").onclick = async () => {
   $("settings").close();
-  const { config, used } = await api("router", {});
+  const { config, used, jevKey } = await api("router", {});
+  $("router-by").value = config?.by || "rules";
+  $("jev-key").value = "";
+  $("jev-key").placeholder = jevKey ? t("keySaved") : "";
+  $("router-by").onchange();
   $("router-on").checked = config?.on === true;
   $("router-budget").value = config?.budget || "";
   $("router-tiers").replaceChildren(...TIERS.map((tier) => tierRow(tier, config?.[tier] || {})));
@@ -58,15 +62,17 @@ $("router-button").onclick = async () => {
   $("router").showModal();
 };
 
+$("router-by").onchange = () => ($("jev-row").hidden = $("router-by").value !== "jev");
+
 $("router-form").onsubmit = async (e) => {
   e.preventDefault();
-  const config = { on: $("router-on").checked, budget: $("router-budget").value };
+  const config = { on: $("router-on").checked, by: $("router-by").value, budget: $("router-budget").value };
   for (const tier of TIERS) {
     const value = (name) => $(`tier-${tier}-${name}`)?.value || "";
     config[tier] = { provider: value("provider"), model: value("model"), price: value("price") };
   }
   try {
-    await api("router", { config });
+    await api("router", { config, jevKey: $("jev-key").value });
     $("router").close();
   } catch (error) {
     $("router-note").textContent = error.message;

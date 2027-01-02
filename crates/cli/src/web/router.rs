@@ -96,6 +96,11 @@ pub fn on() -> bool {
     config()["on"] == true
 }
 
+/// Who says how hard a task is: `rules`, `laya` or `jev`.
+pub fn decider() -> String {
+    config()["by"].as_str().unwrap_or("rules").to_string()
+}
+
 /// The model set for a tier. The free one needs no setting: any free model that
 /// can be used will do.
 fn set(tier: Tier) -> Option<Pick> {
@@ -200,7 +205,12 @@ pub fn configure(wanted: &Value) -> Result<(), String> {
             _ => Err(format!("not a number: {text}")),
         }
     };
-    let mut router = json!({"on": wanted["on"] == true, "budget": number(&wanted["budget"])?});
+    let by = wanted["by"]
+        .as_str()
+        .filter(|by| ["laya", "jev"].contains(by))
+        .unwrap_or("rules");
+    let mut router = json!({"on": wanted["on"] == true, "by": by,
+        "budget": number(&wanted["budget"])?});
     for name in ["free", "cheap", "strong"] {
         let tier = Tier::parse(name).expect("a tier");
         router[tier.name()] = json!({"provider": text(&wanted[name]["provider"]),

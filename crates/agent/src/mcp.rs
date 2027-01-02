@@ -4,6 +4,7 @@
 use crate::tools::{is_private_name, kill_group, plain};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::Stdio;
 use std::time::Duration;
@@ -23,6 +24,9 @@ pub struct Server {
     pub command: String,
     #[serde(default)]
     pub args: Vec<String>,
+    /// Variables the server is started with.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub env: BTreeMap<String, String>,
 }
 
 /// A folder of our own that confined commands cannot write to.
@@ -76,6 +80,8 @@ impl Client {
                 command.env_remove(name);
             }
         }
+        // After the removal, so that what the person gave this server stays.
+        command.envs(&server.env);
         #[cfg(unix)]
         command.process_group(0);
         let mut child = command

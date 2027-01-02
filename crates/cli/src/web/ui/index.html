@@ -341,11 +341,13 @@
   <div class="dialog-body">
     <p class="hint" data-t="toolsAbout"></p>
     <div id="tool-list"></div>
+    <div id="tool-catalog" class="joined"></div>
     <form id="tool-add" class="dialog-body flush">
       <h3 data-t="addTool"></h3>
       <input id="tool-name" dir="ltr" autocomplete="off" data-hold="toolName">
       <input id="tool-command" dir="ltr" autocomplete="off" data-hold="toolCommand">
       <input id="tool-about" dir="auto" autocomplete="off" data-hold="toolDescription">
+      <textarea id="tool-env" dir="ltr" rows="2" autocomplete="off" data-hold="toolEnv"></textarea>
       <button class="btn primary small" data-t="addTool"></button>
     </form>
     <p id="tool-note" class="hint bad" role="status"></p>
@@ -374,6 +376,10 @@
     <div class="dialog-body">
       <label class="check-row"><input type="checkbox" id="router-on"><span data-t="routingOn"></span></label>
       <p class="hint" data-t="routingAbout"></p>
+      <label class="field"><span data-t="decider"></span>
+        <select id="router-by"><option value="rules" data-t="byRules"></option><option value="laya" data-t="byLaya"></option><option value="jev" data-t="byJev"></option></select>
+      </label>
+      <label class="field" id="jev-row" hidden><span data-t="jevKey"></span><input id="jev-key" type="password" autocomplete="off" dir="ltr"><small class="hint" data-t="jevAbout"></small></label>
       <div id="router-tiers"></div>
       <label class="field"><span data-t="budget"></span><input id="router-budget" dir="ltr" inputmode="decimal"></label>
       <h3 data-t="monthUse"></h3>

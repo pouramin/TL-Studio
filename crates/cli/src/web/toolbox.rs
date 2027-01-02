@@ -4,8 +4,11 @@
 
 use crate::store;
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
+use std::path::Path;
 use tl_agent::catalog::default_servers;
 use tl_agent::lsp;
+use tl_agent::mcp::Client;
 
 fn valid_name(name: &str) -> bool {
     !name.is_empty()
@@ -13,6 +16,53 @@ fn valid_name(name: &str) -> bool {
         && name
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+/// Servers worth offering that need something installed first, so they are only
+/// added when asked for. Both run with `uvx`.
+fn catalog() -> Value {
+    json!([
+        {"name": "graphify", "command": "uvx --from graphifyy[mcp] graphify-mcp graphify-out/graph.json",
+         "env": "", "url": "https://github.com/Graphify-Labs/graphify"},
+        {"name": "laya", "command": "uvx --from laya[mcp] laya-mcp-server",
+         "env": "LAYA_PRELOAD=0", "url": "https://github.com/NandhaKishorM/laya"},
+    ])
+}
+
+/// `NAME=value`, one to a line.
+fn variables(text: &str) -> Result<BTreeMap<String, String>, String> {
+    text.lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(|line| {
+            let (name, value) = line.split_once('=').ok_or("write each as NAME=value")?;
+            let name = name.trim();
+            if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+                return Err(format!("not a variable name: {name}"));
+            }
+            Ok((name.to_string(), value.trim().to_string()))
+        })
+        .collect()
+}
+
+/// Starts a server once and asks what it can do.
+fn test(name: &str, root: Option<&Path>) -> Result<Value, String> {
+    let servers = store::tool_servers()?;
+    let server = servers
+        .iter()
+        .find(|s| s.name == name)
+        .ok_or("turn the tool on first")?;
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| e.to_string())?;
+    let temp = std::env::temp_dir();
+    let tools = runtime.block_on(async {
+        let mut client = Client::start(server, root.unwrap_or(&temp)).await?;
+        client.tools().await
+    })?;
+    let names: Vec<&str> = tools.iter().filter_map(|t| t["name"].as_str()).collect();
+    Ok(json!({"tested": {"name": name, "tools": names}}))
 }
 
 fn list() -> Result<Value, String> {
@@ -34,16 +84,21 @@ fn list() -> Result<Value, String> {
                 "command": format!("{} {}", now.command, now.args.join(" ")).trim(),
                 "on": used.is_some(),
                 "builtin": built.iter().any(|b| b.name == now.name),
+                "env": now.env.keys().collect::<Vec<_>>(),
                 "installed": lsp::installed(&now.command).is_some()})
         })
         .collect();
-    Ok(json!({"tools": shown}))
+    Ok(json!({"tools": shown, "catalog": catalog()}))
 }
 
 /// `add` a server, take an own one away (`remove`), or turn a built-in one
 /// `off` or back `on`. Always answers with the list.
-pub fn act(body: &Value) -> Result<Value, String> {
+pub fn act(body: &Value, root: Option<&Path>) -> Result<Value, String> {
     let text = |value: &Value| value.as_str().unwrap_or_default().trim().to_string();
+    let tried = text(&body["test"]);
+    if !tried.is_empty() {
+        return test(&tried, root);
+    }
     let mut own = store::own_tools()?;
     let (add, remove) = (&body["add"], text(&body["remove"]));
     let (off, on) = (text(&body["off"]), text(&body["on"]));
@@ -61,6 +116,7 @@ pub fn act(body: &Value) -> Result<Value, String> {
             description: text(&add["description"]),
             command: command.into(),
             args: words.map(str::to_string).collect(),
+            env: variables(&text(&add["env"]))?,
         });
     } else if !remove.is_empty() {
         own.retain(|s| s.name != remove);
@@ -71,6 +127,7 @@ pub fn act(body: &Value) -> Result<Value, String> {
             description: String::new(),
             command: String::new(),
             args: Vec::new(),
+            env: BTreeMap::new(),
         });
     } else if !on.is_empty() {
         own.retain(|s| s.name != on || !s.command.is_empty());

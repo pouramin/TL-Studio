@@ -151,6 +151,7 @@ async fn the_catalog_lists_describes_and_runs() {
     )
     .unwrap();
     tools.set_servers(vec![Server {
+        env: Default::default(),
         name: "loud".into(),
         description: "Shouts.".into(),
         command: "node".into(),

@@ -8,6 +8,7 @@ pub mod checkpoint;
 pub mod checks;
 pub mod discover;
 mod git;
+pub mod jev;
 pub mod lsp;
 pub mod mcp;
 pub mod openai_api;
