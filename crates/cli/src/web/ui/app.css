@@ -163,8 +163,11 @@ nav { display: flex; align-items: center; gap: 8px; height: 56px; flex: none; pa
 #meter-context { display: flex; align-items: center; gap: 8px; }
 #meter-bar { flex: 1; max-width: 160px; height: 6px; accent-color: var(--accent); }
 
-#code-pane { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(180px, 270px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); margin: 0 16px 12px; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--surface); }
-#explorer { display: flex; flex-direction: column; min-height: 0; border-inline-end: 1px solid var(--line); }
+#work { flex: 1; min-height: 0; display: flex; }
+#panes { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+#explorer { display: flex; flex-direction: column; min-height: 0; width: clamp(180px, 22%, 260px); flex: none; margin: 0; margin-inline-start: 16px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--surface); }
+#code-pane { flex: 1; min-height: 0; display: flex; margin: 0 16px 12px; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--surface); }
+@media (min-width: 901px) { #work.no-tree #explorer { display: none; } }
 #tree { flex: 1; overflow: auto; padding: 4px 0; font-size: 13.5px; }
 #tree > .hint { padding: 8px; }
 .node { display: flex; align-items: center; gap: 5px; min-height: 30px; padding-inline: 6px; cursor: pointer; white-space: nowrap; }
@@ -177,8 +180,10 @@ nav { display: flex; align-items: center; gap: 8px; height: 56px; flex: none; pa
 .node:hover { background: var(--sunken); }
 .node.on { background: var(--tint); }
 .node.closed { opacity: .6; }
+#tree .node .row-button { width: 0; overflow: hidden; margin-inline-start: -5px; }
 .node .row-button { visibility: hidden; }
 .node:hover .row-button, .node:focus-within .row-button { visibility: visible; }
+#tree .node:hover .row-button, #tree .node:focus-within .row-button { width: 30px; margin: 0; }
 .row-button { display: inline-grid; place-items: center; width: 30px; height: 30px; flex: none; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--soft); cursor: pointer; }
 .row-button:hover { background: var(--sunken); color: var(--text); }
 .row-button .icon { width: 19px; height: 19px; opacity: 1; }
@@ -319,9 +324,12 @@ select {
   header .btn.ghost { width: var(--control); padding: 0; }
   main, main.no-chat { grid-template-columns: minmax(0, 1fr); }
   .splitter.vertical { display: none; }
-  #code-pane { grid-template-columns: minmax(0, 1fr); grid-template-rows: 35% minmax(0, 1fr); margin: 0 10px 10px; }
-  #explorer { border: 0; border-bottom: 1px solid var(--line); }
+  #work { flex-direction: column; }
+  #work:not(.in-code) #explorer { display: none; }
+  #explorer { width: auto; height: 35%; margin: 0 10px 8px; }
+  #code-pane { margin: 0 10px 10px; }
   .node .row-button { visibility: visible; }
+  #tree .node .row-button { width: 30px; margin: 0; }
   #panel { margin: 0 10px 10px; }
   #chat { border: 0; }
   body:not([data-view="side"]) #side, body[data-view="side"] #chat { display: none; }

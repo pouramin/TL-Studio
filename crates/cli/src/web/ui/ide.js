@@ -865,6 +865,12 @@ splitter($("panel-splitter"), (e) => {
 /* Wiring */
 
 $("tab-code").onclick = () => tab("code");
+// The project's tree stays beside every tab until the person puts it away.
+$("work").classList.toggle("no-tree", localStorage.getItem("tl-tree") === "off");
+$("tree-toggle").onclick = () => {
+  const off = $("work").classList.toggle("no-tree");
+  localStorage.setItem("tl-tree", off ? "off" : "on");
+};
 $("new-file").onclick = () => newEntry(false);
 $("new-folder").onclick = () => newEntry(true);
 $("refresh-files").onclick = () => {

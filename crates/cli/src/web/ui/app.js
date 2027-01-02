@@ -37,6 +37,7 @@ const STRINGS = {
     discardSure: "تغییرات ذخیره‌نشده دور ریخته شود؟", discard: "دور بریز", changedElsewhere: "این فایل بیرون از ویرایشگر تغییر کرده. نسخه‌ی شما جایگزینش شود؟", overwrite: "جایگزین کن",
     terminal: "ترمینال", newTerminal: "ترمینال جدید", shellEnded: "[پوسته بسته شد]", console: "کنسول", problems: "خطاها", panel: "ترمینال، کنسول و خطاها", noProblems: "خطایی پیدا نشد.",
     noConsole: "برنامه‌ی داخل پیش‌نمایش هنوز چیزی ننوشته و خطایی نداده.", fixIt: "ایجنت درستش کند", fixThese: "این خطاها را پیدا و رفع کن:", syntaxError: "اینجا نحو کد درست نیست؛ همین‌جا و کمی قبلش را ببین.", missingHere: "اینجا «$» کم است.",
+    tree: "پوشه‌های پروژه",
     agentTools: "ابزارهای ایجنت", toolsAbout: "سرورهای MCP که ایجنت فقط وقتی لازم شد و با اجازه‌ی شما روشن می‌کند. دستوری که اضافه می‌کنید روی کامپیوتر شما اجرا می‌شود؛ فقط از منبع مطمئن.", addTool: "افزودن ابزار", toolName: "نام (انگلیسی)", toolCommand: "دستور اجرا، مثلاً npx -y package", toolDescription: "به چه کاری می‌آید", notInstalled: "برنامه‌اش نصب نیست",
     noVision: "این مدل عکس نمی‌پذیرد؛ بدون عکس ادامه می‌دهم.",
     renameSymbol: "تغییر نام", renameWhere: "نشانگر را روی یک نام بگذارید.", saveFirst: "اول تغییرها را ذخیره کنید.", renamed: "نام تغییر کرد؛ تعداد فایل: ", renameBySearch: "سرور زبان نداریم؛ موارد را بررسی و جایگزین کنید.",
@@ -106,6 +107,7 @@ const STRINGS = {
     discardSure: "Throw away the unsaved changes?", discard: "Throw away", changedElsewhere: "This file changed outside the editor. Replace it with yours?", overwrite: "Replace",
     terminal: "Terminal", newTerminal: "New terminal", shellEnded: "[the shell ended]", console: "Console", problems: "Problems", panel: "Terminal, console and problems", noProblems: "No problems found.",
     noConsole: "The app in the preview has printed nothing and broken nothing yet.", fixIt: "Let the agent fix it", fixThese: "Find and fix these errors:", syntaxError: "The syntax is wrong here; look here and just before.", missingHere: "“$” is missing here.",
+    tree: "Project folders",
     agentTools: "Agent tools", toolsAbout: "MCP servers the agent starts only when needed and only if you allow. A command you add runs on your computer; use ones you trust.", addTool: "Add a tool", toolName: "Name", toolCommand: "Start command, e.g. npx -y package", toolDescription: "What it is for", notInstalled: "its program is not installed",
     noVision: "This model takes no pictures; going on without them.",
     renameSymbol: "Rename", renameWhere: "Put the cursor on a name.", saveFirst: "Save your changes first.", renamed: "Renamed; files changed: ", renameBySearch: "No language server here; check the matches and replace them.",
@@ -481,6 +483,7 @@ function tab(name) {
     $(other + "-pane").hidden = other !== name;
   }
   $("preview-tools").hidden = name !== "preview";
+  $("work").classList.toggle("in-code", name === "code");
   if (name === "code") loadFiles();
 }
 
@@ -515,6 +518,7 @@ async function refresh() {
   if (appUrl() !== before || !$("preview").src) reloadPreview();
   showChanges();
   drawChats();
+  if (typeof loadFiles === "function") loadFiles();
 }
 
 function fillProviders() {

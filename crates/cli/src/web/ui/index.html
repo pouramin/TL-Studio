@@ -108,6 +108,7 @@
 
   <section id="side">
     <nav>
+      <button id="tree-toggle" class="btn ghost square wide-only" type="button" data-title="tree"><svg class="icon"><use href="#i-folder"/></svg></button>
       <div class="segmented" role="tablist">
         <button id="tab-preview" type="button" class="tab on" role="tab" data-t="preview"></button>
         <button id="tab-code" type="button" class="tab" role="tab" data-t="code"></button>
@@ -126,23 +127,7 @@
       </div>
       <button id="panel-toggle" class="btn ghost square" type="button" data-title="panel"><svg class="icon"><use href="#i-terminal"/></svg></button>
     </nav>
-    <div id="preview-pane">
-      <div id="no-preview" class="empty">
-        <svg viewBox="0 0 160 110" aria-hidden="true">
-          <rect x="4" y="4" width="152" height="102" rx="12" class="frame"/>
-          <path d="M4 26h152" class="frame"/>
-          <circle cx="18" cy="15" r="3" class="dot"/><circle cx="29" cy="15" r="3" class="dot"/><circle cx="40" cy="15" r="3" class="dot"/>
-          <rect x="20" y="40" width="70" height="9" rx="4" class="bar"/>
-          <rect x="20" y="57" width="120" height="7" rx="3" class="bar soft"/>
-          <rect x="20" y="70" width="100" height="7" rx="3" class="bar soft"/>
-          <rect x="20" y="85" width="40" height="11" rx="5" class="go"/>
-        </svg>
-        <p data-t="noPreview"></p>
-      </div>
-      <iframe id="preview" title="preview" sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups" hidden></iframe>
-    </div>
-    <div id="changes-pane" hidden></div>
-    <div id="code-pane" hidden>
+    <div id="work">
       <div id="explorer">
         <div class="segmented side-tabs">
           <button type="button" class="tab on" data-side="files" data-t="files"></button>
@@ -207,6 +192,24 @@
           </div>
         </div>
       </div>
+    <div id="panes">
+    <div id="preview-pane">
+      <div id="no-preview" class="empty">
+        <svg viewBox="0 0 160 110" aria-hidden="true">
+          <rect x="4" y="4" width="152" height="102" rx="12" class="frame"/>
+          <path d="M4 26h152" class="frame"/>
+          <circle cx="18" cy="15" r="3" class="dot"/><circle cx="29" cy="15" r="3" class="dot"/><circle cx="40" cy="15" r="3" class="dot"/>
+          <rect x="20" y="40" width="70" height="9" rx="4" class="bar"/>
+          <rect x="20" y="57" width="120" height="7" rx="3" class="bar soft"/>
+          <rect x="20" y="70" width="100" height="7" rx="3" class="bar soft"/>
+          <rect x="20" y="85" width="40" height="11" rx="5" class="go"/>
+        </svg>
+        <p data-t="noPreview"></p>
+      </div>
+      <iframe id="preview" title="preview" sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups" hidden></iframe>
+    </div>
+    <div id="changes-pane" hidden></div>
+    <div id="code-pane" hidden>
       <div id="workbench">
         <p id="editor-empty" class="empty" data-t="pickFile"></p>
         <div id="editor-box" hidden>
@@ -223,6 +226,8 @@
           <div id="editor" dir="ltr"></div>
         </div>
       </div>
+    </div>
+    </div>
     </div>
     <div id="panel-splitter" class="splitter horizontal" role="separator" hidden></div>
     <div id="panel" hidden>
