@@ -3,20 +3,20 @@
 @font-face { font-family: "Vazirmatn"; src: url("vazirmatn.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 
 :root {
-  --bg: #f5f6fa; --surface: #ffffff; --sunken: #eef0f6; --text: #171a2b; --soft: #5d6278; --line: #e2e4ee;
-  --accent: #4353d9; --accent-strong: #3542bd; --on-accent: #fff; --tint: #eceefd;
-  --good: #157a4e; --good-tint: #e6f5ee; --warn: #946200; --warn-tint: #fdf3dc; --bad: #b3261e; --bad-tint: #fdeceb;
-  --shadow: 0 1px 2px rgb(23 26 43 / .06), 0 4px 16px rgb(23 26 43 / .05);
-  --lift: 0 24px 60px rgb(23 26 43 / .22);
-  --syn-keyword: #7a2fc2; --syn-string: #0f7a4f; --syn-number: #a4480c; --syn-function: #2453c9; --syn-type: #9c1f66; --syn-property: #285b86;
+  --bg: #eee9df; --surface: #fbf9f5; --sunken: #e4ded1; --text: #1b2632; --soft: #4d5967; --line: #c9c1b1;
+  --accent: #a35139; --accent-strong: #86412d; --on-accent: #ffffff; --tint: #f8e3cd;
+  --good: #10643e; --good-tint: #dcebdd; --warn: #754d00; --warn-tint: #f9e8c4; --bad: #a3211a; --bad-tint: #f6ddd8;
+  --shadow: 0 1px 2px rgb(27 38 50 / .06), 0 4px 16px rgb(27 38 50 / .05);
+  --lift: 0 24px 60px rgb(27 38 50 / .22);
+  --syn-keyword: #6d29ad; --syn-string: #0c6641; --syn-number: #8f3e0a; --syn-function: #1f47ad; --syn-type: #8a1b59; --syn-property: #22506f;
   --radius: 10px; --radius-large: 16px; --control: 36px;
   color-scheme: light;
 }
 :root[data-theme="dark"] {
-  --bg: #101119; --surface: #181a25; --sunken: #20222f; --text: #ecedf5; --soft: #9da1b8; --line: #2c2f40;
-  --accent: #8b97ff; --accent-strong: #a3adff; --on-accent: #12142b; --tint: #262a4a;
-  --good: #5fd19b; --good-tint: #163327; --warn: #e8b454; --warn-tint: #38290e; --bad: #ff8f85; --bad-tint: #3c1c1b;
-  --syn-keyword: #c9a2ff; --syn-string: #86d8a8; --syn-number: #f2b07b; --syn-function: #8fb4ff; --syn-type: #ff9ecb; --syn-property: #9fd0e8;
+  --bg: #1b2632; --surface: #2c3b4d; --sunken: #243243; --text: #eee9df; --soft: #c9c1b1; --line: #41546b;
+  --accent: #ffb162; --accent-strong: #ffc488; --on-accent: #1b2632; --tint: #4b4140;
+  --good: #6fdba6; --good-tint: #1f4236; --warn: #f0c264; --warn-tint: #473a22; --bad: #ffa39a; --bad-tint: #4e2f35;
+  --syn-keyword: #d3b2ff; --syn-string: #97e0b4; --syn-number: #ffbe85; --syn-function: #a3c2ff; --syn-type: #ffb0d4; --syn-property: #aad8ee;
   --shadow: 0 1px 2px rgb(0 0 0 / .4); --lift: 0 24px 60px rgb(0 0 0 / .6);
   color-scheme: dark;
 }
@@ -257,7 +257,7 @@ dialog {
   border: 1px solid var(--line); border-radius: var(--radius-large);
   background: var(--surface); color: var(--text); box-shadow: var(--lift);
 }
-dialog::backdrop { background: rgb(12 13 22 / .5); backdrop-filter: blur(3px); }
+dialog::backdrop { background: rgb(27 38 50 / .55); backdrop-filter: blur(3px); }
 .dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px 6px; min-height: 56px; }
 .dialog-head h2 { font-size: 17px; font-weight: 700; }
 .dialog-body { display: flex; flex-direction: column; gap: 14px; padding: 6px 20px 18px; }
@@ -340,3 +340,5 @@ select {
   nav { padding: 0 10px; }
   #preview-pane, #changes-pane { padding: 0 10px 10px; }
 }
+/* The box around it already shows where the typing goes. */
+#task:focus-visible { outline: none; }

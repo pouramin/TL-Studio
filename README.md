@@ -56,4 +56,5 @@ claude mcp add tl-memory -- /full/path/to/tls --root /full/path/to/project mcp
 `tls problems` تناقض‌های بین بخش‌های پروژه را فهرست می‌کند و `tls deps PATH` وابستگی‌های یک فایل را.
 
 معماری، بودجه‌ی سبکی و طرح providerها: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)  
-نقشه‌ی راه: [docs/ROADMAP.md](docs/ROADMAP.md)
+نقشه‌ی راه: [docs/ROADMAP.md](docs/ROADMAP.md)  
+رنگ‌بندی و ظاهر: [docs/DESIGN.md](docs/DESIGN.md)
