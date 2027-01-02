@@ -11,6 +11,7 @@ portable-pty = "0.9"
 regex = "1"
 rpassword = "8.0.0"
 serde_json = "1.0.158"
+sha2 = "0.10"
 similar = "3.3.0"
 tiny_http = "0.12.2"
 tl-agent = { path = "../agent" }

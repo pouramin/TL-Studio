@@ -15,6 +15,10 @@ pub enum Protocol {
     Responses,
     /// Google's generateContent.
     Gemini,
+    /// The Codex program, signed in with a ChatGPT account.
+    Codex,
+    /// The Claude Code program, signed in with a Claude account.
+    ClaudeCode,
 }
 
 impl Protocol {
@@ -123,6 +127,18 @@ pub async fn context_length(provider: &Provider, key: Option<&str>, model: &str)
 }
 
 async fn listed(provider: &Provider, key: Option<&str>) -> Result<Vec<Value>, String> {
+    // A program has no list to ask for; these are the names it takes.
+    let names: &[&str] = match provider.protocol {
+        Protocol::Codex => &["default"],
+        Protocol::ClaudeCode => &["default", "haiku", "sonnet", "opus"],
+        _ => &[],
+    };
+    if !names.is_empty() {
+        return Ok(names
+            .iter()
+            .map(|id| serde_json::json!({"id": id}))
+            .collect());
+    }
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(60))
         .redirect(reqwest::redirect::Policy::none())
@@ -130,6 +146,7 @@ async fn listed(provider: &Provider, key: Option<&str>) -> Result<Vec<Value>, St
         .map_err(|e| e.to_string())?;
     let base = provider.base_url.trim_end_matches('/');
     let mut request = match provider.protocol {
+        Protocol::Codex | Protocol::ClaudeCode => return Ok(Vec::new()),
         Protocol::Openai | Protocol::Responses => client.get(format!("{base}/models")),
         Protocol::Gemini => client.get(format!("{base}/models?pageSize=1000")),
         Protocol::Anthropic => client
@@ -138,6 +155,7 @@ async fn listed(provider: &Provider, key: Option<&str>) -> Result<Vec<Value>, St
     };
     if let Some(key) = key {
         request = match provider.protocol {
+            Protocol::Codex | Protocol::ClaudeCode => request,
             Protocol::Openai | Protocol::Responses => request.bearer_auth(key),
             Protocol::Gemini => request.header("x-goog-api-key", key),
             Protocol::Anthropic => request.header("x-api-key", key),

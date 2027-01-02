@@ -11,6 +11,7 @@ mod git;
 pub mod jev;
 pub mod lsp;
 pub mod mcp;
+pub mod oauth;
 pub mod openai_api;
 pub mod providers;
 pub mod publish;

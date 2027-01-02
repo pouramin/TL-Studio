@@ -1,6 +1,7 @@
 //! One task from the page, run to its end on its own thread.
 
 use super::Shared;
+use super::accounts;
 use super::decide;
 use super::images;
 use super::models::{self, Pick};
@@ -255,6 +256,7 @@ pub(super) fn run(shared: &Arc<Shared>, root: &Path, text: &str) -> Result<(), S
     if options.provider.is_none() {
         options.model = options.model.or_else(|| store::defaults().model);
     }
+    accounts::refresh("gemini-account")?;
     let mut setup = setup(&options, saved.as_ref())?;
     let mut chat = open_chat(&options, &setup, text, true, true, &extra(&language))?;
     let mut session = match saved {

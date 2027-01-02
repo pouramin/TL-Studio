@@ -436,6 +436,11 @@ pub fn save_session(session: &Session) -> Result<(), String> {
 }
 
 /// What the web page remembers: language, projects opened, where new ones go.
+/// Codex's own folder here, apart from the person's usual one.
+pub fn codex_home() -> Result<PathBuf, String> {
+    Ok(config_dir()?.join("codex"))
+}
+
 pub fn web_settings() -> Value {
     let found = config_dir().map(|d| read_json(&d.join("web.json")));
     match found {

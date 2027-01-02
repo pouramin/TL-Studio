@@ -52,10 +52,10 @@ pub fn add(history: &mut Value, protocol: Protocol, pictures: &[Picture]) {
         other => vec![other],
     };
     parts.extend(pictures.iter().map(|p| match protocol {
-        Protocol::Openai | Protocol::Responses | Protocol::Gemini => json!({"type": "image_url",
-            "image_url": {"url": format!("data:{};base64,{}", p.kind, p.data)}}),
         Protocol::Anthropic => json!({"type": "image",
             "source": {"type": "base64", "media_type": p.kind, "data": p.data}}),
+        _ => json!({"type": "image_url",
+            "image_url": {"url": format!("data:{};base64,{}", p.kind, p.data)}}),
     }));
     message["content"] = parts.into();
 }

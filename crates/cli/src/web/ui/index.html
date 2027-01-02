@@ -297,6 +297,7 @@
       </label>
       <label class="field"><span data-t="service"></span><select id="provider" autofocus></select></label>
       <div class="joined">
+        <button type="button" id="accounts-button" class="btn secondary grow" data-t="accounts"></button>
         <button type="button" id="free-button" class="btn secondary grow" data-t="freeModels"></button>
         <button type="button" id="tools-button" class="btn secondary grow" data-t="agentTools"></button>
         <button type="button" id="router-button" class="btn secondary grow" data-t="routing"></button>
@@ -367,6 +368,15 @@
     </div>
     <h3 data-t="allowedCommands"></h3>
     <div id="permission-list"></div>
+  </div>
+</dialog>
+
+<dialog id="accounts">
+  <div class="dialog-head"><h2 data-t="accounts"></h2><button type="button" class="btn ghost square" data-close data-title="close"><svg class="icon"><use href="#i-close"/></svg></button></div>
+  <div class="dialog-body">
+    <p class="hint" data-t="accountsAbout"></p>
+    <div id="account-list"></div>
+    <p id="account-note" class="hint" role="status"></p>
   </div>
 </dialog>
 
@@ -504,5 +514,6 @@
 <script src="chats.js"></script>
 <script src="prefs.js"></script>
 <script src="router.js"></script>
+<script src="accounts.js"></script>
 </body>
 </html>

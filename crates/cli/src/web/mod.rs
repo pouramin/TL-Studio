@@ -2,6 +2,7 @@
 //! machine only, and every request must carry the token the program was
 //! started with.
 
+pub(crate) mod accounts;
 mod decide;
 mod dev;
 mod files;
@@ -50,6 +51,7 @@ const OFFERS: &str = include_str!("ui/offers.js");
 const CHATS: &str = include_str!("ui/chats.js");
 const PREFS: &str = include_str!("ui/prefs.js");
 const ROUTER: &str = include_str!("ui/router.js");
+const ACCOUNTS: &str = include_str!("ui/accounts.js");
 const MARKDOWN: &str = include_str!("ui/markdown.js");
 /// Room for a whole file from the editor.
 const MAX_BODY: u64 = 5_000_000;
@@ -360,7 +362,11 @@ fn info(shared: &Shared, preview_port: u16) -> Value {
     let providers: Vec<Value> = providers::all()
         .iter()
         .map(|p| {
-            let connected = p.key_env.is_none() || store::key(p).is_some();
+            let connected = match p.protocol {
+                tl_agent::providers::Protocol::Codex
+                | tl_agent::providers::Protocol::ClaudeCode => accounts::connected(&p.id),
+                _ => p.key_env.is_none() || store::key(p).is_some(),
+            };
             json!({"id": p.id, "name": p.name, "needsKey": p.key_env.is_some(),
                    "connected": connected, "model": p.model})
         })
@@ -687,6 +693,18 @@ fn answer(shared: &Arc<Shared>, ports: (u16, u16), mut request: Request) {
                 .with_header(header("Cache-Control", "no-store")),
         );
     };
+    // The browser coming back from a sign-in; its state is what lets it in.
+    if *request.method() == Method::Get
+        && let Some(words) = accounts::callback(request.url())
+    {
+        shared.touch();
+        return send(
+            request,
+            200,
+            "text/plain; charset=utf-8",
+            words.into_bytes(),
+        );
+    }
     if *request.method() == Method::Get {
         let file = match path.as_str() {
             "/" => Some((PAGE.as_bytes(), "index.html")),
@@ -698,6 +716,7 @@ fn answer(shared: &Arc<Shared>, ports: (u16, u16), mut request: Request) {
             "/chats.js" => Some((CHATS.as_bytes(), "chats.js")),
             "/prefs.js" => Some((PREFS.as_bytes(), "prefs.js")),
             "/router.js" => Some((ROUTER.as_bytes(), "router.js")),
+            "/accounts.js" => Some((ACCOUNTS.as_bytes(), "accounts.js")),
             "/markdown.js" => Some((MARKDOWN.as_bytes(), "markdown.js")),
             "/vendor.js" => Some((VENDOR, "vendor.js")),
             "/vendor.css" => Some((VENDOR_STYLE.as_bytes(), "vendor.css")),
@@ -755,7 +774,12 @@ fn answer(shared: &Arc<Shared>, ports: (u16, u16), mut request: Request) {
             }
         };
     }
-    let (status, reply) = match act(shared, preview_port, &path, body) {
+    // Needs to know its own address, for the way back.
+    let answer = match path.as_str() {
+        "/api/accounts" => accounts::act(&body, port),
+        _ => act(shared, preview_port, &path, body),
+    };
+    let (status, reply) = match answer {
         Ok(reply) => (200, reply),
         Err(why) => (400, json!({"error": why})),
     };

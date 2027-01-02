@@ -383,8 +383,8 @@ pub(crate) fn open_chat(
             let chat = Claude::new(&s.model, effort, &system, &tools, first, base_url, key)?;
             Chat::Claude(Box::new(chat))
         }
-        wire => Chat::Compatible(Box::new(
-            OpenAiCompatible::new(
+        wire => {
+            let mut chat = OpenAiCompatible::new(
                 &s.model,
                 &system,
                 &tools,
@@ -392,8 +392,16 @@ pub(crate) fn open_chat(
                 &s.provider.base_url,
                 s.key.clone(),
             )?
-            .speaking(wire),
-        )),
+            .speaking(wire);
+            if let Ok(home) = store::codex_home() {
+                chat = chat.codex_home(home);
+            }
+            if s.provider.id == "gemini-account" {
+                let project = crate::web::accounts::google_project();
+                chat = chat.google_project(project.ok_or("sign in to Google again")?);
+            }
+            Chat::Compatible(Box::new(chat))
+        }
     })
 }
 

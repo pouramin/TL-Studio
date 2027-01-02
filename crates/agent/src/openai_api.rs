@@ -1,6 +1,7 @@
 //! Any server that speaks OpenAI's chat completions: OpenAI, OpenRouter,
 //! DeepSeek, Ollama and many others.
 
+pub mod cli;
 mod wire;
 
 use crate::providers::Protocol;
@@ -17,6 +18,10 @@ const REMOVED: &str = "[Old result removed to save space. Run the tool again if 
 
 pub struct OpenAiCompatible {
     wire: Protocol,
+    /// Where Codex keeps its sign-in.
+    codex_home: Option<std::path::PathBuf>,
+    /// The Google Cloud project, when signed in with an account.
+    project: Option<String>,
     client: reqwest::Client,
     url: String,
     key: Option<String>,
@@ -60,6 +65,8 @@ impl OpenAiCompatible {
         }
         Ok(Self {
             wire: Protocol::Openai,
+            codex_home: None,
+            project: None,
             client,
             url: format!("{}/chat/completions", base_url.trim_end_matches('/')),
             key,
@@ -74,6 +81,10 @@ impl OpenAiCompatible {
         let model = self.body["model"].as_str().unwrap_or_default();
         self.url = match wire {
             Protocol::Responses => format!("{base}/responses"),
+            Protocol::Codex | Protocol::ClaudeCode => {
+                self.wire = wire;
+                return self;
+            }
             Protocol::Gemini => {
                 let model = model.strip_prefix("models/").unwrap_or(model);
                 // The name is part of the address.
@@ -86,6 +97,18 @@ impl OpenAiCompatible {
             _ => return self,
         };
         self.wire = wire;
+        self
+    }
+
+    pub fn codex_home(mut self, home: std::path::PathBuf) -> Self {
+        self.codex_home = Some(home);
+        self
+    }
+
+    /// Signed in with a Google account: the key is a token, and use is
+    /// counted against this project.
+    pub fn google_project(mut self, project: String) -> Self {
+        self.project = Some(project);
         self
     }
 
@@ -111,8 +134,11 @@ impl OpenAiCompatible {
                 _ => request.json(&self.body),
             };
             if let Some(key) = &self.key {
-                request = match self.wire {
-                    Protocol::Gemini => request.header("x-goog-api-key", key),
+                request = match (self.wire, &self.project) {
+                    (Protocol::Gemini, None) => request.header("x-goog-api-key", key),
+                    (_, Some(project)) => request
+                        .bearer_auth(key)
+                        .header("x-goog-user-project", project),
                     _ => request.bearer_auth(key),
                 };
             }
@@ -283,8 +309,8 @@ fn merge(into: &mut Value, piece: &Value) {
     }
 }
 
-impl Conversation for OpenAiCompatible {
-    async fn send(&mut self, on_text: &mut dyn FnMut(&str)) -> Result<Reply, String> {
+impl OpenAiCompatible {
+    async fn stream(&mut self, on_text: &mut dyn FnMut(&str)) -> Result<Partial, String> {
         let mut response = self.post().await?;
         let mut partial = Partial::default();
         // Server-sent events: `data: {json}` lines, ending with `data: [DONE]`.
@@ -311,6 +337,19 @@ impl Conversation for OpenAiCompatible {
                 }
             }
         }
+        Ok(partial)
+    }
+}
+
+impl Conversation for OpenAiCompatible {
+    async fn send(&mut self, on_text: &mut dyn FnMut(&str)) -> Result<Reply, String> {
+        let partial = match self.wire {
+            Protocol::Codex => {
+                cli::turn(&self.body, "codex", self.codex_home.as_deref(), on_text).await?
+            }
+            Protocol::ClaudeCode => cli::turn(&self.body, "claude", None, on_text).await?,
+            _ => self.stream(on_text).await?,
+        };
         let usage = Usage {
             input: partial.prompt.saturating_sub(partial.cached),
             cache_read: partial.cached,

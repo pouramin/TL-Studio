@@ -359,3 +359,5 @@ body { zoom: var(--zoom, 1); height: calc(100vh / var(--zoom, 1)); height: calc(
 #router { width: min(560px, 94vw); }
 #router-tiers { display: flex; flex-direction: column; gap: 10px; }
 .tier { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 12px 12px; margin: 0; min-width: 0; }
+#accounts { width: min(560px, 94vw); }
+#account-list { display: flex; flex-direction: column; gap: 10px; }

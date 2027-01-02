@@ -11,7 +11,7 @@
 - [x] انتخاب مدل مناسب هر کار (تصمیم‌گیر)، مصرف هر دسته و سقف هزینه
 - [x] پروتکل‌های OpenAI Responses و Gemini
 - [x] افزونه‌ها: متغیرهای محیطی، آزمایش اتصال، کاتالوگ (Graphify، Laya، JEV)
-- [ ] ورود با حساب: ChatGPT/Codex، Claude (CLI رسمی)، Gemini، OpenRouter، Hugging Face
+- [x] ورود با حساب: ChatGPT/Codex، Claude (CLI رسمی)، Gemini، OpenRouter، Hugging Face (با حساب واقعی آزموده نشده)
 - [ ] بررسی به‌روزرسانی، بسته‌ی npm و انتشار
 
 ## عمداً مثل dev نیست

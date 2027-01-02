@@ -4681,6 +4681,7 @@ dependencies = [
  "regex",
  "rpassword",
  "serde_json",
+ "sha2 0.10.9",
  "similar",
  "tiny_http",
  "tl-agent",
