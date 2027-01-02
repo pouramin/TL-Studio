@@ -37,6 +37,7 @@ const STRINGS = {
     discardSure: "تغییرات ذخیره‌نشده دور ریخته شود؟", discard: "دور بریز", changedElsewhere: "این فایل بیرون از ویرایشگر تغییر کرده. نسخه‌ی شما جایگزینش شود؟", overwrite: "جایگزین کن",
     terminal: "ترمینال", newTerminal: "ترمینال جدید", shellEnded: "[پوسته بسته شد]", console: "کنسول", problems: "خطاها", panel: "ترمینال، کنسول و خطاها", noProblems: "خطایی پیدا نشد.",
     noConsole: "برنامه‌ی داخل پیش‌نمایش هنوز چیزی ننوشته و خطایی نداده.", fixIt: "ایجنت درستش کند", fixThese: "این خطاها را پیدا و رفع کن:", syntaxError: "اینجا نحو کد درست نیست؛ همین‌جا و کمی قبلش را ببین.", missingHere: "اینجا «$» کم است.",
+    ownAnswer: "پاسخ خودتان", youDecide: "خودت تصمیم بگیر",
     tree: "پوشه‌های پروژه",
     agentTools: "ابزارهای ایجنت", toolsAbout: "سرورهای MCP که ایجنت فقط وقتی لازم شد و با اجازه‌ی شما روشن می‌کند. دستوری که اضافه می‌کنید روی کامپیوتر شما اجرا می‌شود؛ فقط از منبع مطمئن.", addTool: "افزودن ابزار", toolName: "نام (انگلیسی)", toolCommand: "دستور اجرا، مثلاً npx -y package", toolDescription: "به چه کاری می‌آید", notInstalled: "برنامه‌اش نصب نیست",
     noVision: "این مدل عکس نمی‌پذیرد؛ بدون عکس ادامه می‌دهم.",
@@ -107,6 +108,7 @@ const STRINGS = {
     discardSure: "Throw away the unsaved changes?", discard: "Throw away", changedElsewhere: "This file changed outside the editor. Replace it with yours?", overwrite: "Replace",
     terminal: "Terminal", newTerminal: "New terminal", shellEnded: "[the shell ended]", console: "Console", problems: "Problems", panel: "Terminal, console and problems", noProblems: "No problems found.",
     noConsole: "The app in the preview has printed nothing and broken nothing yet.", fixIt: "Let the agent fix it", fixThese: "Find and fix these errors:", syntaxError: "The syntax is wrong here; look here and just before.", missingHere: "“$” is missing here.",
+    ownAnswer: "Your own answer", youDecide: "You decide",
     tree: "Project folders",
     agentTools: "Agent tools", toolsAbout: "MCP servers the agent starts only when needed and only if you allow. A command you add runs on your computer; use ones you trust.", addTool: "Add a tool", toolName: "Name", toolCommand: "Start command, e.g. npx -y package", toolDescription: "What it is for", notInstalled: "its program is not installed",
     noVision: "This model takes no pictures; going on without them.",
@@ -368,6 +370,9 @@ function show(event) {
       break;
     case "no_vision":
       note(t("noVision"));
+      break;
+    case "answered":
+      note(event.question + " — " + (event.answer || t("youDecide")));
       break;
     case "asked":
       note(t(event.yes ? "allowed" : "denied") + event.command);
@@ -768,6 +773,32 @@ for (const [id, answer] of [["ask-yes", "yes"], ["ask-always", "always"], ["ask-
   $(id).onclick = () => api("answer", { id: seen.ask, answer }).catch(failed);
 }
 
+// A question of the agent's, answered with a press or in the person's words.
+function showQuestion(question) {
+  const box = $("question");
+  box.hidden = !question;
+  if (!question || box.dataset.id === String(question.id)) return;
+  box.dataset.id = question.id;
+  $("question-text").textContent = question.text;
+  $("question-answer").value = "";
+  $("question-options").replaceChildren(
+    ...question.options.map((option) => {
+      const button = element("button", "btn secondary small", option);
+      button.type = "button";
+      button.dir = "auto";
+      button.onclick = () => reply(option);
+      return button;
+    }),
+  );
+}
+
+const reply = (answer) => api("reply", { id: Number($("question").dataset.id), answer }).catch(failed);
+$("question").onsubmit = (e) => {
+  e.preventDefault();
+  if ($("question-answer").value.trim()) reply($("question-answer").value);
+};
+$("question-skip").onclick = () => reply("");
+
 /* Following what happens */
 
 async function follow() {
@@ -789,7 +820,8 @@ async function follow() {
       news.events.forEach(tryShow);
       if (news.events.some((e) => ["end", "undo", "redo"].includes(e.t))) changedOnDisk = true;
       const newer = news.version !== seen.version || news.epoch !== seen.epoch;
-      seen = { epoch: news.epoch, after: news.from + news.events.length, version: news.version, ask: news.ask ? news.ask.id : 0 };
+      seen = { epoch: news.epoch, after: news.from + news.events.length, version: news.version, ask: (news.ask || news.question)?.id || 0 };
+      showQuestion(news.question);
       $("ask").hidden = !news.ask;
       if (news.ask) {
         $("ask-command").textContent = news.ask.command;

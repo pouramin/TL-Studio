@@ -63,6 +63,9 @@ struct State {
     /// A command waiting for the person, by number.
     ask: Option<(u64, String)>,
     answer: Option<bool>,
+    /// A question of the agent's waiting for the person: number, words, suggestions.
+    question: Option<(u64, String, Vec<String>)>,
+    reply: Option<String>,
     asked: u64,
     always: HashSet<String>,
     dev: Option<dev::Dev>,
@@ -117,9 +120,32 @@ impl Shared {
             if state.ask.is_some() {
                 state.answer = Some(false);
             }
+            if state.question.is_some() {
+                state.reply = Some(String::new());
+            }
             self.stop_signal().notify_one();
             self.changed.notify_all();
         }
+    }
+
+    /// Blocks the task until the person answers the agent's question. An empty
+    /// answer is none.
+    fn question(&self, question: &str, options: &[String]) -> Option<String> {
+        let mut state = self.lock();
+        state.asked += 1;
+        state.question = Some((state.asked, question.to_string(), options.to_vec()));
+        state.reply = None;
+        self.changed.notify_all();
+        while state.reply.is_none() {
+            state = self.changed.wait(state).expect("not poisoned");
+        }
+        state.question = None;
+        let reply = state.reply.take().filter(|r| !r.is_empty());
+        state
+            .events
+            .push(json!({"t": "answered", "question": question, "answer": reply}));
+        self.changed.notify_all();
+        reply
     }
 
     /// Blocks the task until the person answers.
@@ -378,7 +404,10 @@ fn events(shared: &Shared, epoch: u64, after: usize, version: u64, asked: u64) -
     let mut state = shared.lock();
     loop {
         let same = state.epoch == epoch && state.version == version;
-        let waiting = state.ask.as_ref().map_or(0, |(id, _)| *id);
+        let waiting = state.ask.as_ref().map(|(id, _)| *id);
+        let waiting = waiting
+            .or(state.question.as_ref().map(|(id, ..)| *id))
+            .unwrap_or(0);
         if !same || state.events.len() > after || waiting != asked || started.elapsed() >= POLL {
             break;
         }
@@ -401,6 +430,8 @@ fn events(shared: &Shared, epoch: u64, after: usize, version: u64, asked: u64) -
         "events": state.events[from..],
         "busy": state.busy,
         "ask": state.ask.as_ref().map(|(id, command)| json!({"id": id, "command": command})),
+        "question": state.question.as_ref()
+            .map(|(id, text, options)| json!({"id": id, "text": text, "options": options})),
     })
 }
 
@@ -445,6 +476,15 @@ fn act(shared: &Arc<Shared>, preview_port: u16, path: &str, body: Value) -> Resu
                 state.always.insert(command);
             }
             state.answer = Some(text("answer") != "no");
+            shared.changed.notify_all();
+        }
+        "/api/reply" => {
+            let mut state = shared.lock();
+            let waiting = state.question.as_ref().map(|(id, ..)| *id);
+            if waiting.is_none() || body["id"].as_u64() != waiting {
+                return Err("that question has passed".into());
+            }
+            state.reply = Some(text("answer").trim().chars().take(2000).collect());
             shared.changed.notify_all();
         }
         "/api/stop" => shared.halt(),

@@ -32,8 +32,8 @@ fn extra(language: &str) -> String {
          tools, not with shell commands, which they are asked to allow. In an empty project, unless asked otherwise, build a web app out of plain \
          index.html, CSS and JavaScript files, which the page can show directly; more_tools has \
          safe templates to start from. If something that changes what you build is left open, \
-         ask up to three short questions, each with a suggested answer, and stop; otherwise \
-         build and say what you assumed. What you build must be usable on a phone, have a label \
+         ask with ask_user, one question at a time and at most three; otherwise build and say \
+         what you assumed. What you build must be usable on a phone, have a label \
          on every field, keep the person's data (localStorage unless there is a server), show \
          it with textContent, and never hold a key or password. Make it look finished: one \
          font, a small palette with readable contrast, even spacing, styled buttons and fields, \
@@ -132,7 +132,7 @@ fn move_on(
             provider,
             model: pick.model,
         };
-        let mut next = open_chat(options, &setup, first, true, &extra(language)).ok()?;
+        let mut next = open_chat(options, &setup, first, true, true, &extra(language)).ok()?;
         next.restore(history.clone()).ok()?;
         Some((setup, next))
     })
@@ -170,7 +170,7 @@ pub(super) fn run(shared: &Arc<Shared>, root: &Path, text: &str) -> Result<(), S
         options.model = options.model.or_else(|| store::defaults().model);
     }
     let mut setup = setup(&options, saved.as_ref())?;
-    let mut chat = open_chat(&options, &setup, text, true, &extra(&language))?;
+    let mut chat = open_chat(&options, &setup, text, true, true, &extra(&language))?;
     let mut session = match saved {
         Some(session) => {
             chat.restore(session.history.clone())?;
@@ -190,6 +190,10 @@ pub(super) fn run(shared: &Arc<Shared>, root: &Path, text: &str) -> Result<(), S
 
     let asker = shared.clone();
     let mut tools = Toolbox::open(root, Box::new(move |command| asker.ask(command)))?;
+    let asker = shared.clone();
+    tools.set_question(Box::new(move |question, options| {
+        asker.question(question, options)
+    }));
     tools.use_sandbox();
     tools.use_web_audit();
     tools.set_servers(store::tool_servers()?);

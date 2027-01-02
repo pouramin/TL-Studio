@@ -426,3 +426,46 @@ async fn commands_need_permission() {
         ran.content
     );
 }
+
+#[tokio::test]
+async fn a_model_going_round_in_circles_is_told_and_then_stopped() {
+    let project = Project::new("circles", &SOURCE);
+    let again = || {
+        chunks(
+            "",
+            &[("c", "read_file", r#"{"path":"a.py"}"#.into())],
+            "tool_calls",
+        )
+    };
+    let (url, seen) = serve(SSE, (0..6).map(|_| again()).collect()).await;
+    let mut chat = OpenAiCompatible::new("m", "s", &specs(), "task", &url, None).unwrap();
+    let outcome = run(&mut chat, &mut project.tools(), Limits::default(), |_| {})
+        .await
+        .unwrap();
+    assert_eq!(outcome.turns, 6);
+    assert!(matches!(outcome.end, End::Stopped(why) if why.contains("same step")));
+    let seen = seen.lock().unwrap();
+    let last = seen[3]["messages"]
+        .as_array()
+        .unwrap()
+        .last()
+        .unwrap()
+        .clone();
+    assert!(
+        last["content"]
+            .as_str()
+            .unwrap()
+            .contains("same call 3 times")
+    );
+}
+
+#[tokio::test]
+async fn the_agent_asks_only_where_someone_can_answer() {
+    let project = Project::new("ask", &SOURCE);
+    let mut tools = project.tools();
+    let input = json!({"question": "Which colour?", "options": ["blue", "red"]});
+    assert!(call(&mut tools, "ask_user", input.clone()).await.is_error);
+    tools.set_question(Box::new(|_, options| options.first().cloned()));
+    let answer = call(&mut tools, "ask_user", input).await;
+    assert_eq!(answer.content, "The person answered: blue");
+}

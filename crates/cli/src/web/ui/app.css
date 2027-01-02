@@ -342,3 +342,5 @@ select {
 }
 /* The box around it already shows where the typing goes. */
 #task:focus-visible { outline: none; }
+#question { margin: 0 16px 8px; }
+#question .joined input { flex: 1; min-width: 0; }

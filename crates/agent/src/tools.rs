@@ -37,10 +37,29 @@ const COMMAND_TIMEOUT: Duration = Duration::from_secs(300);
 /// Asked before a command runs.
 pub type Approve = Box<dyn FnMut(&str) -> bool>;
 
+/// Puts a question, with suggested answers, to the person. `None` if they did
+/// not answer.
+pub type Question = Box<dyn FnMut(&str, &[String]) -> Option<String>>;
+
+/// Offered only where there is a person to answer.
+pub fn question_spec() -> ToolSpec {
+    ToolSpec {
+        name: "ask_user",
+        description: "Ask the person one short question and wait for the answer. Only for a \
+                      choice that changes what you build and that you cannot reasonably make \
+                      yourself; offer up to four likely answers.",
+        schema: json!({"type": "object",
+            "properties": {"question": {"type": "string"},
+                           "options": {"type": "array", "items": {"type": "string"}}},
+            "required": ["question"], "additionalProperties": false}),
+    }
+}
+
 pub struct Toolbox {
     root: PathBuf,
     index: Index,
     approve: Approve,
+    question: Option<Question>,
     /// Commands run confined, and then without asking unless they want the network.
     sandboxed: bool,
     /// What must pass before a task that changed files counts as done.
@@ -264,6 +283,7 @@ impl Toolbox {
             root,
             index,
             approve,
+            question: None,
             sandboxed: false,
             checks: Vec::new(),
             web_audit: false,
@@ -483,6 +503,33 @@ impl Toolbox {
         changed
     }
 
+    pub fn set_question(&mut self, question: Question) {
+        self.question = Some(question);
+    }
+
+    fn ask_user(&mut self, input: Value) -> Result<String, String> {
+        let question = input["question"].as_str().unwrap_or_default().trim();
+        if question.is_empty() {
+            return Err("write the question".into());
+        }
+        let options: Vec<String> = input["options"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .take(4)
+            .map(str::to_string)
+            .collect();
+        let ask = self
+            .question
+            .as_mut()
+            .ok_or("nobody is here to answer; decide yourself")?;
+        match ask(question, &options) {
+            Some(answer) => Ok(format!("The person answered: {answer}")),
+            None => Ok("The person gave no answer; decide yourself and say what you chose.".into()),
+        }
+    }
+
     /// `edit_lines` on its own, for callers outside the agent loop.
     pub fn apply_line_edits(&self, input: Value) -> Result<String, String> {
         self.edit_lines(arg(input)?)
@@ -523,6 +570,7 @@ impl Toolbox {
                 let mentions = tl_memory::mentions(&self.root, &a.name, MAX_MENTIONS);
                 Ok(render::callers(&a.name, &found) + &render::mentions(&mentions))
             }
+            "ask_user" => self.ask_user(input),
             "search" => self.search(arg(input)?),
             "list_files" => self.list(arg(input)?),
             "read_file" => self.read(arg(input)?),

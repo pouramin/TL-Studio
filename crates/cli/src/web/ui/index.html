@@ -83,6 +83,15 @@
         <button id="ask-no" class="btn ghost" type="button" data-t="deny"></button>
       </div>
     </div>
+    <form id="question" class="card" hidden>
+      <div class="card-title"><strong id="question-text" dir="auto"></strong></div>
+      <div id="question-options" class="row"></div>
+      <div class="joined">
+        <input id="question-answer" dir="auto" autocomplete="off" data-hold="ownAnswer">
+        <button class="btn primary small" data-t="send"></button>
+        <button id="question-skip" class="btn ghost small" type="button" data-t="youDecide"></button>
+      </div>
+    </form>
     <div id="meter" class="meter" hidden>
       <div class="meter-line"><bdi id="meter-model" dir="ltr"></bdi><span id="meter-numbers"></span></div>
       <div id="meter-context" hidden><progress id="meter-bar" max="100" value="0"></progress><span id="meter-context-text"></span></div>

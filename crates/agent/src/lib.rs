@@ -225,6 +225,10 @@ pub async fn run_checked(
     Ok(total)
 }
 
+/// A step repeated this often with the same answer gets the model told so,
+/// and twice as often ends the task.
+const SAME_STEP: u32 = 3;
+
 /// Runs the conversation to its end.
 pub async fn run(
     conversation: &mut impl Conversation,
@@ -234,6 +238,8 @@ pub async fn run(
 ) -> Result<Outcome, String> {
     let mut usage = Usage::default();
     let mut turns = 0;
+    // What each call last answered, and how many times in a row it did.
+    let mut seen: std::collections::HashMap<(String, String), (String, u32)> = Default::default();
     let end = loop {
         if turns >= limits.turns {
             break End::Stopped(format!("turn limit of {} reached", limits.turns));
@@ -259,13 +265,33 @@ pub async fn run(
             Next::Tools(calls) => {
                 // One at a time: a later call may depend on an earlier edit.
                 let mut results = Vec::with_capacity(calls.len());
+                let mut stuck = false;
                 for call in &calls {
                     on_event(Event::Call(call));
-                    let result = tools.run(call).await;
+                    let mut result = tools.run(call).await;
                     on_event(Event::Result(&result));
+                    let input = format!("{:?}", call.input);
+                    let last = seen.entry((call.name.clone(), input)).or_default();
+                    if last.0 == result.content {
+                        last.1 += 1;
+                    } else {
+                        *last = (result.content.clone(), 1);
+                    }
+                    if last.1 >= SAME_STEP {
+                        stuck |= last.1 >= SAME_STEP * 2;
+                        result.content.push_str(&format!(
+                            "\n\nYou made this same call {} times and got the same answer. \
+                             Do something else, or say what is in the way.",
+                            last.1
+                        ));
+                    }
                     results.push(result);
                 }
+                // Every call has its result, so the history stays usable.
                 conversation.push_results(results);
+                if stuck {
+                    break End::Stopped("the model kept repeating the same step".into());
+                }
             }
         }
     };

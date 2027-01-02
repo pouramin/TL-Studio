@@ -8,7 +8,7 @@ use tl_agent::anthropic_api::Claude;
 use tl_agent::checkpoint::{Checkpoints, Restored};
 use tl_agent::openai_api::OpenAiCompatible;
 use tl_agent::providers::{self, Protocol, Provider};
-use tl_agent::tools::{Approve, Toolbox, specs};
+use tl_agent::tools::{Approve, Toolbox, question_spec, specs};
 use tl_agent::{Conversation, End, Event, Limits, Outcome, Reply, ToolOutput, run_checked};
 
 pub const USAGE: &str = "usage:
@@ -358,9 +358,14 @@ pub(crate) fn open_chat(
     s: &Setup,
     first: &str,
     askable: bool,
+    // Whether a person is there to be asked questions.
+    asks: bool,
     extra: &str,
 ) -> Result<Chat, String> {
     let mut tools = specs();
+    if asks {
+        tools.push(question_spec());
+    }
     // With nobody to ask, a command tool could only ever be refused.
     if !askable {
         tools.retain(|t| t.name != "run_command");
@@ -605,7 +610,7 @@ pub fn command(root: &Path, args: &[String], chatting: bool) -> Result<(), Strin
         stats: o.stats.clone(),
     };
     let askable = sandboxed || o.allow_commands || io::stdin().is_terminal();
-    let mut chat = open_chat(&o, &setup, &first, askable, "")?;
+    let mut chat = open_chat(&o, &setup, &first, askable, false, "")?;
     let history = saved.as_ref().map(|s| s.history.clone());
     let mut session = match saved {
         Some(session) => session,

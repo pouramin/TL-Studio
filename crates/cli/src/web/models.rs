@@ -63,7 +63,7 @@ fn attempt(
         model: model.into(),
         key,
     };
-    let mut chat = open_chat(&Options::default(), &setup, trial::TASK, false, "")?;
+    let mut chat = open_chat(&Options::default(), &setup, trial::TASK, false, false, "")?;
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
