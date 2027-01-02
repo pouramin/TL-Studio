@@ -34,6 +34,24 @@ for (const name of ["turns", "tokens"]) {
   };
 }
 
+$("update-button").onclick = async () => {
+  const note = $("update-note");
+  note.textContent = t("loading");
+  try {
+    const { current, newer } = await api("update");
+    note.textContent = newer ? "" : t("upToDate") + " " + current;
+    if (newer) {
+      const link = element("a", "", t("newVersion") + " " + newer.version);
+      link.href = newer.url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      note.append(link);
+    }
+  } catch (error) {
+    note.textContent = error.message;
+  }
+};
+
 /* Text size, kept by this browser */
 
 function textSize(size) {

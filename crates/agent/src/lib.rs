@@ -20,6 +20,7 @@ pub mod site;
 pub mod templates;
 pub mod tools;
 pub mod trial;
+pub mod updates;
 
 use serde_json::Value;
 

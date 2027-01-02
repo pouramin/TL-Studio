@@ -1,0 +1,19 @@
+{
+  "name": "tl-studio",
+  "version": "0.0.1",
+  "description": "A light coding agent and IDE, run with npx",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pouramin/TL-Studio.git"
+  },
+  "bin": {
+    "tl-studio": "launch.cjs"
+  },
+  "files": [
+    "launch.cjs"
+  ],
+  "engines": {
+    "node": ">=18"
+  }
+}

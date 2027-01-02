@@ -525,6 +525,16 @@ fn act(shared: &Arc<Shared>, preview_port: u16, path: &str, body: Value) -> Resu
             state["jevKey"] = store::key(&decide::jev_account()).is_some().into();
             return Ok(state);
         }
+        "/api/update" => {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .map_err(|e| e.to_string())?;
+            let current = env!("CARGO_PKG_VERSION");
+            let found = runtime.block_on(tl_agent::updates::check(current))?;
+            return Ok(json!({"current": current,
+                "newer": found.map(|(version, url)| json!({"version": version, "url": url}))}));
+        }
         "/api/permissions" => {
             let root = shared.project().ok_or("open a project first")?;
             return prefs::permissions(&root, &text("remove"));
