@@ -195,6 +195,15 @@ pub fn trials() -> Value {
     config_dir().map_or(Value::Null, |d| read_json(&d.join("trials.json")))
 }
 
+/// What each month has used, per tier of model.
+pub fn spending() -> Value {
+    config_dir().map_or(Value::Null, |d| read_json(&d.join("spending.json")))
+}
+
+pub fn save_spending(value: &Value) -> Result<(), String> {
+    write_private(&config_dir()?.join("spending.json"), &value.to_string())
+}
+
 pub fn save_trials(value: &Value) -> Result<(), String> {
     write_private(&config_dir()?.join("trials.json"), &value.to_string())
 }

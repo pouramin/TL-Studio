@@ -356,3 +356,6 @@ body { zoom: var(--zoom, 1); height: calc(100vh / var(--zoom, 1)); height: calc(
 #viewer iframe { width: 100%; height: 100%; border: 0; background: #fff; }
 #viewer article { width: min(760px, 100%); }
 #chat-list { padding-inline: 12px 30px; }
+#router { width: min(560px, 94vw); }
+#router-tiers { display: flex; flex-direction: column; gap: 10px; }
+.tier { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 12px 12px; margin: 0; min-width: 0; }

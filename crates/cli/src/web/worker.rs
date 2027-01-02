@@ -3,6 +3,7 @@
 use super::Shared;
 use super::images;
 use super::models::{self, Pick};
+use super::router;
 use crate::agent::{Chat, Options, Setup, open_chat, setup};
 use crate::store;
 use serde_json::{Value, json};
@@ -115,6 +116,34 @@ fn show(shared: &Shared, event: Event) {
     }
 }
 
+fn compatible_with(id: &str) -> bool {
+    providers::find(id).is_ok_and(|p| p.protocol == Protocol::Openai)
+}
+
+/// The same conversation with another model, where its history can go there.
+fn take_over(
+    chat: &Chat,
+    options: &Options,
+    pick: Pick,
+    first: &str,
+    language: &str,
+) -> Option<(Setup, Chat)> {
+    let mut history = chat.history().ok()?;
+    models::portable(&mut history);
+    let provider = providers::find(&pick.provider).ok()?;
+    if provider.protocol != Protocol::Openai {
+        return None;
+    }
+    let setup = Setup {
+        key: store::key(&provider),
+        provider,
+        model: pick.model,
+    };
+    let mut next = open_chat(options, &setup, first, true, true, &extra(language)).ok()?;
+    next.restore(history).ok()?;
+    Some((setup, next))
+}
+
 /// The same conversation with the next model that can be used.
 fn move_on(
     chat: &Chat,
@@ -123,19 +152,39 @@ fn move_on(
     first: &str,
     language: &str,
 ) -> Option<(Setup, Chat)> {
-    let mut history = chat.history().ok()?;
-    models::portable(&mut history);
-    models::backups(used).into_iter().find_map(|pick| {
-        let provider = providers::find(&pick.provider).ok()?;
-        let setup = Setup {
-            key: store::key(&provider),
-            provider,
-            model: pick.model,
-        };
-        let mut next = open_chat(options, &setup, first, true, true, &extra(language)).ok()?;
-        next.restore(history.clone()).ok()?;
-        Some((setup, next))
-    })
+    models::backups(used)
+        .into_iter()
+        .find_map(|pick| take_over(chat, options, pick, first, language))
+}
+
+/// The tier above `now` that has a model of its own.
+fn higher(now: router::Tier) -> Option<(router::Tier, Pick)> {
+    [router::Tier::Cheap, router::Tier::Strong]
+        .into_iter()
+        .filter(|t| *t > now)
+        .find_map(|t| router::pick(t).filter(|(got, _)| *got == t))
+}
+
+/// Past the budget a paid model is used only if the person says so.
+fn allowed_past(shared: &Arc<Shared>, budget: f64, language: &str) -> bool {
+    let persian = language != "en";
+    let (question, yes, no) = if persian {
+        (
+            format!("سقف این ماه ({budget} دلار) پر شده است. برای این کار از مدل پولی استفاده شود؟"),
+            "بله",
+            "نه، رایگان",
+        )
+    } else {
+        (
+            format!(
+                "This month's budget ({budget} dollars) is used up. Use a paid model for this task?"
+            ),
+            "Yes",
+            "No, a free one",
+        )
+    };
+    let options = [yes.to_string(), no.to_string()];
+    shared.question(&question, &options).as_deref() == Some(yes)
 }
 
 pub(super) fn run(shared: &Arc<Shared>, root: &Path, text: &str) -> Result<(), String> {
@@ -147,14 +196,41 @@ pub(super) fn run(shared: &Arc<Shared>, root: &Path, text: &str) -> Result<(), S
         .provider
         .clone()
         .or_else(|| store::defaults().provider);
+    // With routing on, the task picks its own model, unless the conversation
+    // could not follow it there.
+    let mut tier = None;
+    let mut refused = false;
+    if router::on() && options.provider.is_none() {
+        let (mut want, mut why) = router::choose(text, shared.failed_tier());
+        if want != router::Tier::Free
+            && let Some(budget) = router::over_budget()
+            && !allowed_past(shared, budget, &language)
+        {
+            (want, why) = (router::Tier::Free, "budget");
+            refused = true;
+        }
+        let follows = |pick: &Pick| {
+            saved.as_ref().is_none_or(|s| {
+                s.provider == pick.provider
+                    || (compatible_with(&s.provider) && compatible_with(&pick.provider))
+            })
+        };
+        if let Some((got, pick)) = router::pick(want).filter(|(_, p)| follows(p)) {
+            shared.push(json!({"t": "routed", "tier": got.name(), "why": why,
+                "model": pick.model}));
+            options.provider = Some(pick.provider);
+            options.model = Some(pick.model);
+            tier = Some(got);
+        }
+    }
+    let wanted = options.provider.clone().or(wanted);
     // A history moves between providers that speak the same protocol; otherwise
     // a new conversation starts.
-    let compatible = |id: &str| providers::find(id).is_ok_and(|p| p.protocol == Protocol::Openai);
     let saved = saved.and_then(|mut s| {
         let Some(wanted) = wanted.clone().filter(|w| *w != s.provider) else {
             return Some(s);
         };
-        if !compatible(&wanted) || !compatible(&s.provider) {
+        if !compatible_with(&wanted) || !compatible_with(&s.provider) {
             return None;
         }
         models::portable(&mut s.history);
@@ -217,9 +293,38 @@ pub(super) fn run(shared: &Arc<Shared>, root: &Path, text: &str) -> Result<(), S
                     model: setup.model.clone(),
                 }];
                 let mut seeing = !pictures.is_empty();
+                let mut raised = false;
                 loop {
                     let outcome = run_checked(&mut chat, &mut tools, super::prefs::limits(),
-                                              &mut changed, |event| show(shared, event)).await;
+                                              &mut changed, |event| {
+                        if let (Some(tier), Event::Turn(turn)) = (tier, &event) {
+                            let usage = turn.usage;
+                            router::spend(tier, usage.total(), turn.cost);
+                        }
+                        show(shared, event);
+                    }).await;
+                    // A model that could not finish hands over to the tier
+                    // above, once.
+                    if let (false, Some(now), Ok(end)) = (raised || refused, tier, &outcome)
+                        && let End::Stopped(why) = &end.end
+                        && setup.provider.protocol == Protocol::Openai
+                        && let Some((above, pick)) = higher(now)
+                        && router::over_budget()
+                            .is_none_or(|budget| allowed_past(shared, budget, &language))
+                        && let Some((next, mut moved)) =
+                            take_over(&chat, &options, pick, text, &language)
+                    {
+                        raised = true;
+                        tier = Some(above);
+                        setup = next;
+                        moved.add_user(&format!(
+                            "The model before you stopped: {why}. Finish the task."
+                        ));
+                        chat = moved;
+                        shared.push(json!({"t": "routed", "tier": above.name(),
+                            "why": "raised", "model": setup.model}));
+                        continue;
+                    }
                     // A model that takes no pictures gets the words alone.
                     if seeing && outcome.as_ref().err().is_some_and(|e| images::refused(e)) {
                         seeing = false;

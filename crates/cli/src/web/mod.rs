@@ -12,6 +12,7 @@ mod models;
 mod offers;
 mod prefs;
 mod preview;
+mod router;
 mod search;
 mod terminal;
 mod toolbox;
@@ -47,6 +48,7 @@ const TOOLS: &str = include_str!("ui/tools.js");
 const OFFERS: &str = include_str!("ui/offers.js");
 const CHATS: &str = include_str!("ui/chats.js");
 const PREFS: &str = include_str!("ui/prefs.js");
+const ROUTER: &str = include_str!("ui/router.js");
 const MARKDOWN: &str = include_str!("ui/markdown.js");
 /// Room for a whole file from the editor.
 const MAX_BODY: u64 = 5_000_000;
@@ -147,6 +149,11 @@ impl Shared {
             .push(json!({"t": "answered", "question": question, "answer": reply}));
         self.changed.notify_all();
         reply
+    }
+
+    /// The tier of this chat's last task, if it did not finish.
+    fn failed_tier(&self) -> Option<router::Tier> {
+        router::failed_before(&self.lock().events)
     }
 
     /// Blocks the task until the person answers.
@@ -499,6 +506,12 @@ fn act(shared: &Arc<Shared>, preview_port: u16, path: &str, body: Value) -> Resu
             shared.touch();
         }
         "/api/chat" => shared.chat(&text("id"), &text("delete"))?,
+        "/api/router" => {
+            if body["config"].is_object() {
+                router::configure(&body["config"])?;
+            }
+            return Ok(router::state());
+        }
         "/api/permissions" => {
             let root = shared.project().ok_or("open a project first")?;
             return prefs::permissions(&root, &text("remove"));
@@ -677,6 +690,7 @@ fn answer(shared: &Arc<Shared>, ports: (u16, u16), mut request: Request) {
             "/offers.js" => Some((OFFERS.as_bytes(), "offers.js")),
             "/chats.js" => Some((CHATS.as_bytes(), "chats.js")),
             "/prefs.js" => Some((PREFS.as_bytes(), "prefs.js")),
+            "/router.js" => Some((ROUTER.as_bytes(), "router.js")),
             "/markdown.js" => Some((MARKDOWN.as_bytes(), "markdown.js")),
             "/vendor.js" => Some((VENDOR, "vendor.js")),
             "/vendor.css" => Some((VENDOR_STYLE.as_bytes(), "vendor.css")),

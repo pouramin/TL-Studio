@@ -299,6 +299,7 @@
       <div class="joined">
         <button type="button" id="free-button" class="btn secondary grow" data-t="freeModels"></button>
         <button type="button" id="tools-button" class="btn secondary grow" data-t="agentTools"></button>
+        <button type="button" id="router-button" class="btn secondary grow" data-t="routing"></button>
         <button type="button" id="limits-button" class="btn secondary grow" data-t="limits"></button>
       </div>
       <label class="field" id="key-row"><span data-t="key"></span>
@@ -365,6 +366,25 @@
     <h3 data-t="allowedCommands"></h3>
     <div id="permission-list"></div>
   </div>
+</dialog>
+
+<dialog id="router">
+  <form id="router-form">
+    <div class="dialog-head"><h2 data-t="routing"></h2><button type="button" class="btn ghost square" data-close data-title="close"><svg class="icon"><use href="#i-close"/></svg></button></div>
+    <div class="dialog-body">
+      <label class="check-row"><input type="checkbox" id="router-on"><span data-t="routingOn"></span></label>
+      <p class="hint" data-t="routingAbout"></p>
+      <div id="router-tiers"></div>
+      <label class="field"><span data-t="budget"></span><input id="router-budget" dir="ltr" inputmode="decimal"></label>
+      <h3 data-t="monthUse"></h3>
+      <div id="router-used"></div>
+      <p id="router-note" class="hint" role="status"></p>
+    </div>
+    <div class="dialog-foot">
+      <button type="button" class="btn ghost" data-close data-t="close"></button>
+      <button class="btn primary" data-t="save"></button>
+    </div>
+  </form>
 </dialog>
 
 <dialog id="palette">
@@ -477,5 +497,6 @@
 <script src="offers.js"></script>
 <script src="chats.js"></script>
 <script src="prefs.js"></script>
+<script src="router.js"></script>
 </body>
 </html>

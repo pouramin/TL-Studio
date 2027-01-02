@@ -37,6 +37,10 @@ const STRINGS = {
     discardSure: "تغییرات ذخیره‌نشده دور ریخته شود؟", discard: "دور بریز", changedElsewhere: "این فایل بیرون از ویرایشگر تغییر کرده. نسخه‌ی شما جایگزینش شود؟", overwrite: "جایگزین کن",
     terminal: "ترمینال", newTerminal: "ترمینال جدید", shellEnded: "[پوسته بسته شد]", console: "کنسول", problems: "خطاها", panel: "ترمینال، کنسول و خطاها", noProblems: "خطایی پیدا نشد.",
     noConsole: "برنامه‌ی داخل پیش‌نمایش هنوز چیزی ننوشته و خطایی نداده.", fixIt: "ایجنت درستش کند", fixThese: "این خطاها را پیدا و رفع کن:", syntaxError: "اینجا نحو کد درست نیست؛ همین‌جا و کمی قبلش را ببین.", missingHere: "اینجا «$» کم است.",
+    routing: "انتخاب مدل", routingOn: "برای هر کار مدل مناسب را خودکار انتخاب کن", routingAbout: "سؤال و کار کوچک به مدل رایگان، ساختن و تغییر دادن به مدل ارزان. اگر کاری تمام نشود، یک پله بالا می‌رود. بدون هیچ مدل اضافه‌ای تصمیم می‌گیرد.",
+    tier_free: "رایگان", tier_cheap: "ارزان", tier_strong: "قوی", about_free: "سؤال‌ها و کارهای کوچک. خالی باشد، هر مدل رایگان آزموده‌شده.", about_cheap: "ساختن و تغییر دادن برنامه.", about_strong: "وقتی مدل قبلی از پس کار برنیامد.",
+    anyFree: "هر مدل رایگان", notSet: "تنظیم نشده", pricePerMillion: "قیمت هر یک میلیون توکن به دلار (اگر سرویس هزینه را نمی‌گوید)", budget: "سقف ماهانه به دلار (خالی یعنی بدون سقف)", monthUse: "مصرف این ماه", nothingUsed: "هنوز مصرفی ثبت نشده.", tokensWord: "توکن",
+    why_small: "کار کوچک است:", why_work: "کار ساختن است:", why_again: "دفعه‌ی قبل تمام نشد:", why_raised: "مدل قبلی نتوانست، ادامه با:", why_budget: "سقف ماه پر است:",
     view: "نمایش",
     limits: "سقف‌ها و مجوزها", maxTurns: "بیشترین تعداد قدم در هر کار", maxTokens: "بیشترین توکن در هر کار", allowedCommands: "دستورهایی که بدون پرسیدن اجرا می‌شوند (این پروژه)", noneAllowed: "هیچ‌کدام.", textSize: "اندازه‌ی نوشته", small: "کوچک", normal: "معمولی", large: "بزرگ", reveal: "باز کردن پوشه", paletteHold: "نام کار یا فایل…",
     ownAnswer: "پاسخ خودتان", youDecide: "خودت تصمیم بگیر",
@@ -110,6 +114,10 @@ const STRINGS = {
     discardSure: "Throw away the unsaved changes?", discard: "Throw away", changedElsewhere: "This file changed outside the editor. Replace it with yours?", overwrite: "Replace",
     terminal: "Terminal", newTerminal: "New terminal", shellEnded: "[the shell ended]", console: "Console", problems: "Problems", panel: "Terminal, console and problems", noProblems: "No problems found.",
     noConsole: "The app in the preview has printed nothing and broken nothing yet.", fixIt: "Let the agent fix it", fixThese: "Find and fix these errors:", syntaxError: "The syntax is wrong here; look here and just before.", missingHere: "“$” is missing here.",
+    routing: "Model routing", routingOn: "Choose the right model for each task", routingAbout: "Questions and small things go to a free model, making and changing to a cheap one. A task that is not finished goes one tier up. No extra model is used to decide.",
+    tier_free: "Free", tier_cheap: "Cheap", tier_strong: "Strong", about_free: "Questions and small things. Empty means any free model that was tried.", about_cheap: "Making and changing the app.", about_strong: "When the model before could not manage.",
+    anyFree: "Any free model", notSet: "Not set", pricePerMillion: "Dollars per million tokens (if the service reports no cost)", budget: "Monthly budget in dollars (empty: none)", monthUse: "Used this month", nothingUsed: "Nothing used yet.", tokensWord: "tokens",
+    why_small: "A small task:", why_work: "Making something:", why_again: "Not finished last time:", why_raised: "The last model could not, going on with:", why_budget: "Over the monthly budget:",
     view: "View",
     limits: "Limits and permissions", maxTurns: "Most steps in one task", maxTokens: "Most tokens in one task", allowedCommands: "Commands that run without asking (this project)", noneAllowed: "None.", textSize: "Text size", small: "Small", normal: "Normal", large: "Large", reveal: "Open the folder", paletteHold: "An action or a file…",
     ownAnswer: "Your own answer", youDecide: "You decide",
@@ -369,6 +377,10 @@ function show(event) {
       switchedTo = event.model;
       note(t("switched") + event.provider + " · " + event.model);
       break;
+    case "routed":
+      switchedTo = event.model;
+      note(t("why_" + event.why) + " " + t("tier_" + event.tier) + " · " + event.model);
+      break;
     case "no_backup":
       note(t("noBackup"), "bad");
       break;
@@ -515,6 +527,8 @@ async function refresh() {
   applyLanguage();
   if (other) draw();
   if (other && typeof redrawIde === "function") redrawIde();
+  // What the program says itself should be in the language the page shows.
+  if (!info.lang) await api("settings", { lang }).catch(() => {});
   $("project-name-label").textContent = info.project ? info.project.name : t("choose");
   $("undo").disabled = !info.canUndo || info.busy;
   $("redo").disabled = !info.canRedo || info.busy;
