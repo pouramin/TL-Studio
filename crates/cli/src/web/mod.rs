@@ -42,6 +42,7 @@ const VENDOR_LICENCES: &str = include_str!("ui/vendor/LICENSES.txt");
 const IDE: &str = include_str!("ui/ide.js");
 const TOOLS: &str = include_str!("ui/tools.js");
 const OFFERS: &str = include_str!("ui/offers.js");
+const CHATS: &str = include_str!("ui/chats.js");
 const MARKDOWN: &str = include_str!("ui/markdown.js");
 /// Room for a whole file from the editor.
 const MAX_BODY: u64 = 5_000_000;
@@ -196,6 +197,38 @@ impl Shared {
         Ok(())
     }
 
+    /// Moves to another chat of the project, a new one when `id` is empty, or
+    /// takes `remove` away.
+    fn chat(&self, id: &str, remove: &str) -> Result<(), String> {
+        let mut state = self.lock();
+        let root = self.project().ok_or("open a project first")?;
+        if state.busy {
+            return Err("a task is already running".into());
+        }
+        let current = store::current_chat(&root)?;
+        if !remove.is_empty() {
+            store::delete_chat(&root, remove)?;
+            if remove != current {
+                state.version += 1;
+                self.changed.notify_all();
+                return Ok(());
+            }
+            store::new_chat(&root)?;
+        } else if id.is_empty() {
+            store::new_chat(&root)?;
+        } else if store::chats(&root).iter().any(|(known, _)| known == id) {
+            store::set_current_chat(&root, id)?;
+        } else {
+            return Err("no such chat".into());
+        }
+        state.events = read_events(&root);
+        state.epoch += 1;
+        state.version += 1;
+        state.always.clear();
+        self.changed.notify_all();
+        Ok(())
+    }
+
     /// Writes the conversation beside the project, joining the streamed pieces.
     fn save_events(&self, root: &Path) {
         let mut joined: Vec<Value> = Vec::new();
@@ -213,11 +246,10 @@ impl Shared {
         }
         let skip = joined.len().saturating_sub(KEPT_EVENTS);
         // Losing the transcript must not fail the task that made it.
-        if let Ok(dir) = store::project_dir(root) {
-            let _ = store::write_private(
-                &dir.join("chat.json"),
-                &Value::from(joined.split_off(skip)).to_string(),
-            );
+        if let Ok(path) =
+            store::current_chat(root).and_then(|id| store::chat_events_path(root, &id))
+        {
+            let _ = store::write_private(&path, &Value::from(joined.split_off(skip)).to_string());
         }
     }
 
@@ -246,9 +278,10 @@ impl Shared {
 }
 
 fn read_events(root: &Path) -> Vec<Value> {
-    store::project_dir(root)
+    store::current_chat(root)
+        .and_then(|id| store::chat_events_path(root, &id))
         .ok()
-        .and_then(|dir| fs::read_to_string(dir.join("chat.json")).ok())
+        .and_then(|path| fs::read_to_string(path).ok())
         .and_then(|s| serde_json::from_str(&s).ok())
         .unwrap_or_default()
 }
@@ -314,6 +347,9 @@ fn info(shared: &Shared, preview_port: u16) -> Value {
         "theme": store::web_settings()["theme"],
         "fallback": store::web_settings()["fallback"] != "off",
         "desktop": shared.shell.get().is_some(),
+        "chat": project.as_deref().and_then(|root| store::current_chat(root).ok()),
+        "chats": project.as_deref().map(|root| store::chats(root).into_iter()
+            .map(|(id, title)| json!({"id": id, "title": title})).collect::<Vec<_>>()),
         "project": project.as_deref().map(|p| {
             let path = p.to_string_lossy().into_owned();
             json!({"name": folder_name(&path), "path": path})
@@ -356,6 +392,7 @@ fn events(shared: &Shared, epoch: u64, after: usize, version: u64, asked: u64) -
         0
     };
     json!({
+        "project": shared.project(),
         "epoch": state.epoch,
         "version": state.version,
         "from": from,
@@ -409,6 +446,12 @@ fn act(shared: &Arc<Shared>, preview_port: u16, path: &str, body: Value) -> Resu
             shared.changed.notify_all();
         }
         "/api/stop" => shared.halt(),
+        "/api/chat" => shared.chat(&text("id"), &text("delete"))?,
+        "/api/attach" => {
+            let root = shared.project().ok_or("open a project first")?;
+            let path = files::attach(&root, &text("name"), &text("data"))?;
+            return Ok(json!({"path": path}));
+        }
         "/api/undo" | "/api/redo" => {
             let root = shared.begin()?;
             let done = store::data_dir()
@@ -570,6 +613,7 @@ fn answer(shared: &Arc<Shared>, ports: (u16, u16), mut request: Request) {
             "/ide.js" => Some((IDE.as_bytes(), "ide.js")),
             "/tools.js" => Some((TOOLS.as_bytes(), "tools.js")),
             "/offers.js" => Some((OFFERS.as_bytes(), "offers.js")),
+            "/chats.js" => Some((CHATS.as_bytes(), "chats.js")),
             "/markdown.js" => Some((MARKDOWN.as_bytes(), "markdown.js")),
             "/vendor.js" => Some((VENDOR, "vendor.js")),
             "/vendor.css" => Some((VENDOR_STYLE.as_bytes(), "vendor.css")),

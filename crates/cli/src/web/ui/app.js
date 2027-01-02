@@ -37,6 +37,8 @@ const STRINGS = {
     discardSure: "تغییرات ذخیره‌نشده دور ریخته شود؟", discard: "دور بریز", changedElsewhere: "این فایل بیرون از ویرایشگر تغییر کرده. نسخه‌ی شما جایگزینش شود؟", overwrite: "جایگزین کن",
     terminal: "ترمینال", newTerminal: "ترمینال جدید", shellEnded: "[پوسته بسته شد]", console: "کنسول", problems: "خطاها", panel: "ترمینال، کنسول و خطاها", noProblems: "خطایی پیدا نشد.",
     noConsole: "برنامه‌ی داخل پیش‌نمایش هنوز چیزی ننوشته و خطایی نداده.", fixIt: "ایجنت درستش کند", fixThese: "این خطاها را پیدا و رفع کن:", syntaxError: "اینجا نحو کد درست نیست؛ همین‌جا و کمی قبلش را ببین.", missingHere: "اینجا «$» کم است.",
+    chats: "گفتگوها", newChat: "گفتگوی تازه", deleteChat: "حذف گفتگو", deleteChatSure: "این گفتگو برای همیشه حذف شود؟ فایل‌های پروژه دست نمی‌خورند.", attach: "ضمیمه کردن فایل", detach: "برداشتن", attachedFiles: "فایل‌های ضمیمه:", tooBig: "بزرگ‌تر از ۳ مگابایت است",
+    merge: "ادغام", mergeSure: "هم اینجا و هم روی سرور تغییرهای تازه هست. ادغام شوند؟", mergeConflicts: "بعضی فایل‌ها در هر دو طرف تغییر کرده‌اند. برای هر کدام تصمیم بگیرید:", mergeReady: "تداخلی نمانده؛ برای پایان ادغام «ثبت» را بزنید.", mergeAbort: "لغو ادغام", keepMine: "مال من", keepTheirs: "مال سرور", askAgent: "از ایجنت بخواه", resolved: "حل شد", resolveTask: "تداخل Git را در این فایل حل کن، تغییرهای مهم هر دو طرف را نگه دار و علامت‌های تداخل را پاک کن:",
     testModel: "آزمایش این مدل", testFree: "آزمایش مدل‌ها", testing: "در حال آزمایش… (تا دو دقیقه)", testPassed: "کار کرد", testFailed: "رد شد:", secondsShort: " ثانیه", noFreeToTest: "مدل رایگان مشخصی ندارد؛ در تنظیمات یک مدل انتخاب و همان‌جا آزمایش کنید.", fallback: "وقتی سقف مدل پر شد، خودکار با مدل رایگان دیگری ادامه بده",
     freeModels: "مدل‌های رایگان", searchProviders: "جستجوی سرویس یا مدل", updateList: "به‌روزرسانی فهرست", updatedAt: "آخرین به‌روزرسانی:", offersOffline: "پایگاه مدل‌ها در دسترس نیست؛ سرویس‌های شناخته‌شده نشان داده می‌شوند.",
     freeCount: "$ مدل رایگان", free: "رایگان", connected: "متصل", connectIt: "اتصال", useIt: "استفاده", pasteKey: "کلید را اینجا بچسبانید", getKey: "گرفتن کلید ↗", getProgram: "دریافت برنامه ↗", openDocs: "رفتن به سایت ↗",
@@ -101,6 +103,8 @@ const STRINGS = {
     discardSure: "Throw away the unsaved changes?", discard: "Throw away", changedElsewhere: "This file changed outside the editor. Replace it with yours?", overwrite: "Replace",
     terminal: "Terminal", newTerminal: "New terminal", shellEnded: "[the shell ended]", console: "Console", problems: "Problems", panel: "Terminal, console and problems", noProblems: "No problems found.",
     noConsole: "The app in the preview has printed nothing and broken nothing yet.", fixIt: "Let the agent fix it", fixThese: "Find and fix these errors:", syntaxError: "The syntax is wrong here; look here and just before.", missingHere: "“$” is missing here.",
+    chats: "Chats", newChat: "New chat", deleteChat: "Delete chat", deleteChatSure: "Delete this chat for good? The project's files are not touched.", attach: "Attach a file", detach: "Remove", attachedFiles: "Attached files:", tooBig: "is larger than 3 MB",
+    merge: "Merge", mergeSure: "There are new changes both here and on the server. Merge them?", mergeConflicts: "Some files changed on both sides. Decide for each:", mergeReady: "Nothing left to decide; press Commit to finish the merge.", mergeAbort: "Cancel the merge", keepMine: "Keep mine", keepTheirs: "Keep theirs", askAgent: "Ask the agent", resolved: "Resolved", resolveTask: "Resolve the Git conflict in this file, keeping what matters from both sides, and remove the conflict marks:",
     testModel: "Test this model", testFree: "Test models", testing: "Testing… (up to two minutes)", testPassed: "it works", testFailed: "failed:", secondsShort: " s", noFreeToTest: "It names no free model; pick one in Settings and test it there.", fallback: "When a model reaches its limit, go on with another free one",
     freeModels: "Free models", searchProviders: "Search a provider or model", updateList: "Update the list", updatedAt: "Last updated:", offersOffline: "The model database cannot be reached; the providers we know are listed.",
     freeCount: "$ free models", free: "free", connected: "connected", connectIt: "Connect", useIt: "Use", pasteKey: "Paste the key here", getKey: "Get a key ↗", getProgram: "Get the program ↗", openDocs: "Open the site ↗",
@@ -501,6 +505,7 @@ async function refresh() {
   editorBusy(info.busy);
   if (appUrl() !== before || !$("preview").src) reloadPreview();
   showChanges();
+  drawChats();
 }
 
 function fillProviders() {
@@ -549,6 +554,7 @@ function showModels(models) {
 }
 let models = [];
 let switchedTo = null;
+let shownProject = null;
 
 function outcomeText(model, result) {
   const seconds = result.seconds.toLocaleString(lang) + t("secondsShort");
@@ -609,8 +615,10 @@ $("composer").onsubmit = async (e) => {
   if (!info.project) return openProjects();
   if (!info.provider) return openSettings();
   try {
-    await api("task", { text });
+    await api("task", { text: withAttached(text) });
     $("task").value = "";
+    attached = [];
+    drawAttached();
   } catch (error) {
     failed(error);
   }
@@ -759,7 +767,9 @@ async function follow() {
       if (news.epoch !== seen.epoch) {
         events = [];
         draw();
-        if (seen.epoch !== -1) forgetProject();
+        // Another chat of the same project keeps what is open.
+        if (seen.epoch !== -1 && news.project !== shownProject) forgetProject();
+        shownProject = news.project;
         changedOnDisk = true;
       }
       events.push(...news.events);

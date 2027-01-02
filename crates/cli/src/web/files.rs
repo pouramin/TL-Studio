@@ -2,6 +2,7 @@
 //! and the preview, the person may open their secrets: it is their folder.
 //! Nothing outside the project is reached, by `..` or through a link.
 
+use base64::Engine;
 use serde_json::{Value, json};
 use std::fs;
 use std::io::Write;
@@ -168,6 +169,63 @@ pub fn rename(root: &Path, from: &str, to: &str) -> Result<(), String> {
     fs::rename(old, new).map_err(|e| format!("{from}: {e}"))
 }
 
+const MAX_ATTACHED: usize = 3_000_000;
+
+/// A file the person hands over, put in `attachments/` of the project under a
+/// plain name that replaces nothing. Returns where.
+pub fn attach(root: &Path, name: &str, data: &str) -> Result<String, String> {
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data)
+        .map_err(|_| "that file did not arrive whole")?;
+    if bytes.len() > MAX_ATTACHED {
+        return Err("the file is larger than 3 MB".into());
+    }
+    let name: String = name
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or_default()
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || "-_.".contains(c) {
+                c
+            } else {
+                '-'
+            }
+        })
+        .take(80)
+        .collect();
+    let name = name.trim_start_matches(['.', '-']);
+    let name = if name.is_empty() { "file" } else { name };
+    let (stem, ext) = match name.rsplit_once('.') {
+        Some((stem, ext)) => (stem, format!(".{ext}")),
+        None => (name, String::new()),
+    };
+    // Checked for a link that leads out before the folder is made.
+    let folder = inside(root, "attachments")?;
+    fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    for number in 1..100 {
+        let file = match number {
+            1 => format!("{stem}{ext}"),
+            _ => format!("{stem}-{number}{ext}"),
+        };
+        let relative = format!("attachments/{file}");
+        let path = inside(root, &relative)?;
+        match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+        {
+            Ok(mut out) => {
+                std::io::Write::write_all(&mut out, &bytes).map_err(|e| e.to_string())?;
+                return Ok(relative);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+    Err("too many files with that name".into())
+}
+
 pub fn delete(root: &Path, relative: &str) -> Result<(), String> {
     let path = inside(root, relative)?;
     let done = if path.is_dir() {
@@ -251,5 +309,30 @@ mod tests {
         delete(&root, "src").unwrap();
         delete(&root, "b.js").unwrap();
         fs::remove_dir_all(&root).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod attach_tests {
+    use super::*;
+
+    #[test]
+    fn an_attached_file_keeps_a_plain_name_and_replaces_nothing() {
+        let dir = std::env::temp_dir().join(format!("tl-attach-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let dir = fs::canonicalize(&dir).unwrap();
+        // "hi"
+        assert_eq!(
+            attach(&dir, "../../a b.txt", "aGk=").unwrap(),
+            "attachments/a-b.txt"
+        );
+        assert_eq!(
+            attach(&dir, "a b.txt", "aGk=").unwrap(),
+            "attachments/a-b-2.txt"
+        );
+        assert_eq!(attach(&dir, ".env", "aGk=").unwrap(), "attachments/env");
+        assert!(attach(&dir, "x", "not base64!").is_err());
+        fs::remove_dir_all(&dir).unwrap();
     }
 }

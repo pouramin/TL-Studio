@@ -5,6 +5,7 @@ license.workspace = true
 version.workspace = true
 
 [dependencies]
+base64 = "0.22"
 getrandom = "0.4.4"
 portable-pty = "0.9"
 regex = "1"

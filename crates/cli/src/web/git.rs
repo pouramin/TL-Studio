@@ -127,9 +127,12 @@ pub fn status(root: &Path) -> Result<Value, String> {
         if files.len() < MAX_FILES {
             let mut code = code.chars();
             let (index, work) = (code.next().unwrap_or(' '), code.next().unwrap_or(' '));
+            let conflict =
+                index == 'U' || work == 'U' || (index == work && matches!(index, 'A' | 'D'));
             files.push(
                 json!({"path": path, "from": from, "index": index.to_string(),
-                "work": work.to_string(), "secret": off_limits(Path::new(path))}),
+                "work": work.to_string(), "conflict": conflict,
+                "secret": off_limits(Path::new(path))}),
             );
         }
     }
@@ -154,7 +157,9 @@ pub fn status(root: &Path) -> Result<Value, String> {
         .collect();
     let current = run(root, &["symbolic-ref", "--short", "HEAD"], LOCAL)?;
     let remote = !must(root, &["remote"], LOCAL)?.trim().is_empty();
+    let merging = run(root, &["rev-parse", "--verify", "-q", "MERGE_HEAD"], LOCAL)?.ok;
     Ok(json!({
+        "merging": merging,
         "repository": true,
         "branch": if current.ok { current.out.trim() } else { "" },
         "tracking": branch,
@@ -277,7 +282,49 @@ pub fn act(root: &Path, action: &str, body: &Value) -> Result<Value, String> {
         "switch" => must(root, &["checkout", "-q", &branch()?, "--"], LOCAL)?,
         "branch" => must(root, &["checkout", "-q", "-b", &branch()?], LOCAL)?,
         "fetch" => must(root, &["fetch"], NETWORK)?,
-        "pull" => must(root, &["pull", "--ff-only"], NETWORK)?,
+        "pull" => {
+            let ran = run(root, &["pull", "--ff-only"], NETWORK)?;
+            if !ran.ok && ran.err.contains("fast-forward") {
+                // Both sides have new commits: the page asks before merging.
+                return Ok(json!({"diverged": true}));
+            }
+            if !ran.ok {
+                return Err(ran.err.trim().chars().take(600).collect());
+            }
+            ran.out
+        }
+        "merge" => {
+            let ran = run(root, &["pull", "--no-rebase", "--no-edit"], NETWORK)?;
+            // A conflict is not a failure: the panel shows what to decide.
+            if !ran.ok && !ran.out.contains("CONFLICT") {
+                return Err(ran.err.trim().chars().take(600).collect());
+            }
+            ran.out
+        }
+        "resolve" => {
+            let side = match text("side").as_str() {
+                "mine" => "--ours",
+                "theirs" => "--theirs",
+                // Edited by hand or by the agent.
+                "done" => "",
+                _ => return Err("choose a side".into()),
+            };
+            if side.is_empty() {
+                for path in &paths {
+                    let content =
+                        std::fs::read_to_string(files::inside(root, path)?).unwrap_or_default();
+                    if content.lines().any(|l| l.starts_with("<<<<<<< ")) {
+                        return Err(format!("{path} still has conflict marks"));
+                    }
+                }
+            } else if with_paths(&["checkout", side]).is_err() {
+                // That side removed the file.
+                with_paths(&["rm", "-q"])?;
+                return Ok(json!({}));
+            }
+            with_paths(&["add", "-A"])?
+        }
+        "merge_abort" => must(root, &["merge", "--abort"], LOCAL)?,
         "push" => {
             let has_upstream = run(root, &["rev-parse", "--abbrev-ref", "@{u}"], LOCAL)?.ok;
             if has_upstream {

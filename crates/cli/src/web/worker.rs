@@ -140,7 +140,8 @@ fn move_on(
 pub(super) fn run(shared: &Arc<Shared>, root: &Path, text: &str) -> Result<(), String> {
     let (mut options, language) = shared.options();
     let stop = shared.stop_signal();
-    let saved = store::last_session(root).ok();
+    let chat_id = store::current_chat(root)?;
+    let saved = store::chat_session(root, &chat_id).ok();
     let wanted = options
         .provider
         .clone()
@@ -175,7 +176,7 @@ pub(super) fn run(shared: &Arc<Shared>, root: &Path, text: &str) -> Result<(), S
             chat.add_user(text);
             session
         }
-        None => store::new_session(root, &setup.provider.id, &setup.model)?,
+        None => store::session_for(root, &chat_id, &setup.provider.id, &setup.model)?,
     };
 
     let asker = shared.clone();

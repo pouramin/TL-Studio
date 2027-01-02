@@ -128,7 +128,28 @@ function fileRow(file, staged) {
   row.title = file.from ? file.from + " → " + file.path : file.path;
   const letter = element("span", "code-letter " + (code === "D" ? "bad" : code === "?" || code === "A" ? "good" : "warn"), untracked ? "U" : code);
   row.append(letter, element("span", "label", file.path));
-  if (staged) {
+  if (file.conflict) {
+    letter.className = "code-letter bad";
+    const pick = (label, side) => {
+      const button = element("button", "btn ghost small", t(label));
+      button.type = "button";
+      button.onclick = async (e) => {
+        e.stopPropagation();
+        if (await gitDo("resolve", { paths: [file.path], side })) await filesChanged();
+      };
+      return button;
+    };
+    const help = element("button", "btn ghost small", t("askAgent"));
+    help.type = "button";
+    help.onclick = (e) => {
+      e.stopPropagation();
+      $("task").value = t("resolveTask") + " " + file.path;
+      view("chat");
+      $("task").focus();
+    };
+    row.classList.add("conflict");
+    row.append(pick("keepMine", "mine"), pick("keepTheirs", "theirs"), help, pick("resolved", "done"));
+  } else if (staged) {
     row.append(gitButton("minus", "unstage", () => gitDo("unstage", { paths: [file.path] })));
   } else {
     row.append(
@@ -165,8 +186,9 @@ function drawGit() {
   );
   $("git-branch").value = git.branch;
   $("git-remote").querySelectorAll("[data-remote]").forEach((b) => (b.hidden = !git.remote));
-  const staged = git.files.filter((f) => f.index !== " " && f.index !== "?");
-  const unstaged = git.files.filter((f) => f.work !== " ");
+  const conflicts = git.files.filter((f) => f.conflict);
+  const staged = git.files.filter((f) => !f.conflict && f.index !== " " && f.index !== "?");
+  const unstaged = git.files.filter((f) => !f.conflict && f.work !== " ");
   const section = (title, files, isStaged, action) => {
     if (!files.length) return [];
     const head = element("div", "tool-row");
@@ -177,8 +199,20 @@ function drawGit() {
     return [head, ...files.map((f) => fileRow(f, isStaged))];
   };
   const lists = [...section("staged", staged, true, "unstage"), ...section("unstaged", unstaged, false, "stage")];
+  if (git.merging) {
+    const head = element("div", "card warn merge");
+    head.append(element("p", "", t(conflicts.length ? "mergeConflicts" : "mergeReady")));
+    const abort = element("button", "btn secondary small", t("mergeAbort"));
+    abort.type = "button";
+    abort.onclick = async () => {
+      if (await gitDo("merge_abort")) await filesChanged();
+    };
+    head.append(abort, ...conflicts.map((f) => fileRow(f, false)));
+    lists.unshift(head);
+    if (!conflicts.length && !$("git-message").value) $("git-message").value = "Merge";
+  }
   $("git-files").replaceChildren(...(lists.length ? lists : [element("p", "hint", t("clean"))]));
-  $("git-commit").disabled = !git.files.length;
+  $("git-commit").disabled = conflicts.length > 0 || (!git.files.length && !git.merging);
   $("git-log").replaceChildren(
     ...git.log.map((commit) => {
       const row = element("button", "commit");
@@ -337,7 +371,12 @@ $("git-branch").onchange = async () => {
 };
 $("git-remote").querySelectorAll("[data-remote]").forEach((button) => {
   button.onclick = async () => {
-    const answer = await gitDo(button.dataset.remote);
+    let answer = await gitDo(button.dataset.remote);
+    if (answer && answer.diverged) {
+      if (!(await ask(t("mergeSure"), "", t("pull"), t("merge")))) return;
+      answer = await gitDo("merge");
+      if (answer) await filesChanged();
+    }
     if (answer) {
       if (button.dataset.remote === "pull") await filesChanged();
       $("git-note").textContent = t("gitDone");

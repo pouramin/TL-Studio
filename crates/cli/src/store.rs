@@ -230,6 +230,119 @@ pub fn new_session(root: &Path, provider: &str, model: &str) -> Result<Session, 
     })
 }
 
+/// A chat of the page is named by when it began: digits only.
+pub fn is_chat_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 20 && id.bytes().all(|b| b.is_ascii_digit())
+}
+
+fn new_chat_id() -> String {
+    let millis = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis());
+    format!("{millis:015}")
+}
+
+/// The ids of the project's chats, oldest first.
+fn chat_ids(root: &Path) -> Vec<String> {
+    let mut ids: Vec<String> = sessions_dir(root)
+        .ok()
+        .and_then(|dir| fs::read_dir(dir).ok())
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().into_string().ok()?;
+            let (id, kind) = name.split_once('.')?;
+            (matches!(kind, "json" | "events") && is_chat_id(id)).then(|| id.to_string())
+        })
+        .collect();
+    ids.sort();
+    ids.dedup();
+    ids
+}
+
+/// The chat the page is on.
+pub fn current_chat(root: &Path) -> Result<String, String> {
+    let dir = project_dir(root)?;
+    let marked = fs::read_to_string(dir.join("current")).unwrap_or_default();
+    if is_chat_id(marked.trim()) {
+        return Ok(marked.trim().into());
+    }
+    let id = chat_ids(root).pop().unwrap_or_else(new_chat_id);
+    // From before there were several: the one conversation becomes this chat.
+    let old = dir.join("chat.json");
+    let events = chat_events_path(root, &id)?;
+    if old.is_file() && !events.exists() {
+        fs::create_dir_all(sessions_dir(root)?).map_err(|e| e.to_string())?;
+        fs::rename(&old, &events).map_err(|e| e.to_string())?;
+    }
+    set_current_chat(root, &id)?;
+    Ok(id)
+}
+
+pub fn set_current_chat(root: &Path, id: &str) -> Result<(), String> {
+    write_private(&project_dir(root)?.join("current"), id)
+}
+
+/// Starts an empty chat and moves to it.
+pub fn new_chat(root: &Path) -> Result<(), String> {
+    set_current_chat(root, &new_chat_id())
+}
+
+pub fn delete_chat(root: &Path, id: &str) -> Result<(), String> {
+    if !is_chat_id(id) {
+        return Err("no such chat".into());
+    }
+    let dir = sessions_dir(root)?;
+    for kind in ["json", "events"] {
+        let _ = fs::remove_file(dir.join(format!("{id}.{kind}")));
+    }
+    Ok(())
+}
+
+/// Where what the page showed of a chat is kept.
+pub fn chat_events_path(root: &Path, id: &str) -> Result<PathBuf, String> {
+    Ok(sessions_dir(root)?.join(format!("{id}.events")))
+}
+
+/// The chats, newest first, each named by what was first asked in it.
+pub fn chats(root: &Path) -> Vec<(String, String)> {
+    chat_ids(root)
+        .into_iter()
+        .rev()
+        .map(|id| {
+            let events = chat_events_path(root, &id).map_or(Value::Null, |p| read_json(&p));
+            let title = events
+                .as_array()
+                .and_then(|all| all.iter().find(|e| e["t"] == "user"))
+                .and_then(|e| e["text"].as_str())
+                .unwrap_or_default()
+                .lines()
+                .next()
+                .unwrap_or_default()
+                .chars()
+                .take(60)
+                .collect();
+            (id, title)
+        })
+        .collect()
+}
+
+/// A new conversation to be kept under a chat of the page.
+pub fn session_for(root: &Path, id: &str, provider: &str, model: &str) -> Result<Session, String> {
+    Ok(Session {
+        path: sessions_dir(root)?.join(format!("{id}.json")),
+        provider: provider.into(),
+        model: model.into(),
+        history: Value::Null,
+    })
+}
+
+/// The conversation of one chat, if it has one yet.
+pub fn chat_session(root: &Path, id: &str) -> Result<Session, String> {
+    read_session(sessions_dir(root)?.join(format!("{id}.json")))
+}
+
 pub fn last_session(root: &Path) -> Result<Session, String> {
     let path = fs::read_dir(sessions_dir(root)?)
         .ok()
@@ -240,6 +353,10 @@ pub fn last_session(root: &Path) -> Result<Session, String> {
         .filter(|p| p.extension().is_some_and(|x| x == "json"))
         .max()
         .ok_or("no saved conversation in this project")?;
+    read_session(path)
+}
+
+fn read_session(path: PathBuf) -> Result<Session, String> {
     let saved = read_json(&path);
     let text = |key: &str| {
         saved[key]
